@@ -223,6 +223,22 @@
   .chip input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
   .members li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; border-bottom: 1px solid var(--line); }
   .members span { min-width: 0; overflow-wrap: anywhere; }
+  #csv-dialog h3 { margin-top: 0.25rem; }
+  .guide { display: grid; gap: 0.6rem; padding-bottom: 0.5rem; }
+  #csv-review { display: grid; gap: 1rem; }
+  #csv-review[hidden] { display: none; }
+  #csv-dialog summary { min-height: 44px; display: list-item; align-content: center; font-weight: 600; cursor: pointer; }
+  #csv-columns > div { display: grid; gap: 1rem; padding-block: 0.5rem; }
+  .moves li { padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+  .moves .move { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 0.75rem; align-items: start; min-height: 44px; cursor: pointer; }
+  .moves .move input { width: 22px; height: 22px; min-height: 0; margin: 1px 0 0; accent-color: var(--accent); }
+  .moves .move .desc, .moves .move .cat { display: block; }
+  .moves .move .cat { font-weight: 400; }
+  .moves select { margin: 0.4rem 0 0 calc(22px + 0.75rem); width: calc(100% - 22px - 0.75rem); min-height: 44px; }
+  .moves .note { display: block; font-size: 0.875rem; font-weight: 600; }
+  .moves li:not(:has(input:checked)) :is(.desc, .amount) { color: var(--muted); font-weight: 400; }
+  .csv-confirm { position: sticky; bottom: -2rem; margin-bottom: -2rem; padding-block: 0.75rem calc(1rem + env(safe-area-inset-bottom)); background: var(--surface); }
+  .csv-confirm .primary { width: 100%; }
   .empty-summary { color: var(--muted); }
   .visually-hidden {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
@@ -260,6 +276,7 @@
     .add { position: static; translate: none; min-height: 44px; border-radius: 22px; box-shadow: none; }
     #summary { align-self: start; padding: 1.5rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
     .toast { bottom: 1.5rem; }
+    .csv-confirm { bottom: -1.5rem; margin-bottom: -1.5rem; }
     dialog {
       width: 28rem; height: fit-content; max-height: calc(100dvh - 3rem);
       margin: auto; padding: 1.25rem 1.5rem 1.5rem; border-radius: 16px;
@@ -429,10 +446,70 @@
       <button class="secondary" type="button" id="invite-copy">Copia link</button>
       <button class="secondary" type="button" id="invite-send" hidden>Invia</button>
     </div>
+    <button class="secondary" type="button" id="csv-open">Importa movimenti da CSV</button>
     <button class="secondary" type="button" id="export"></button>
     <button class="secondary" type="button" id="unshare" hidden>Lascia l'elenco condiviso</button>
     <button class="secondary" type="button" id="logout" hidden>Esci</button>
   </div>
+  <p class="dialog-status" role="status"></p>
+</dialog>
+
+<dialog id="csv-dialog" aria-labelledby="csv-title">
+  <div class="dialog-head">
+    <h2 id="csv-title">Importa movimenti</h2>
+    <button class="icon" type="button" data-close aria-label="Chiudi"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg></button>
+  </div>
+  <form id="csv-form">
+    <div class="field">
+      <label for="csv-file">File CSV dei movimenti</label>
+      <input id="csv-file" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain,text/comma-separated-values,application/csv,application/vnd.ms-excel" aria-describedby="csv-help csv-error">
+      <span class="muted" id="csv-help">Il file viene letto solo qui, nel tuo browser. Prima di aggiungere le spese potrai controllarle.</span>
+      <span class="error" id="csv-error" role="alert"></span>
+    </div>
+    <details id="csv-guide">
+      <summary>Dove trovo il file?</summary>
+      <ul class="guide">
+        <li><strong>PayPal, Satispay, Revolut, N26, Wise:</strong> nell'app o sul sito, apri i movimenti o gli estratti conto e cerca «Esporta» o «Scarica». Se puoi scegliere il formato, scegli CSV; in Revolut si chiama Excel.</li>
+        <li><strong>Carte e banche</strong> (American Express, Postepay, UniCredit e altre): dal sito, nella lista dei movimenti.</li>
+        <li><strong>Apple Pay e Google Pay:</strong> i pagamenti sono nei movimenti della carta collegata. Importa quelli.</li>
+        <li><strong>Klarna, Scalapay, Amazon Pay e simili:</strong> trovi le rate e gli addebiti nei movimenti della carta o del conto collegato.</li>
+      </ul>
+    </details>
+    <div id="csv-review" hidden>
+      <details id="csv-columns">
+        <summary>Colonne del file</summary>
+        <div>
+          <div class="field"><label for="csv-date">Data</label><select id="csv-date"></select></div>
+          <div class="field"><label for="csv-desc">Descrizione</label><select id="csv-desc"></select></div>
+          <div class="field"><label for="csv-amount">Importo</label><select id="csv-amount"></select></div>
+          <div class="field">
+            <label for="csv-sign">Quali importi sono spese</label>
+            <select id="csv-sign">
+              <option value="neg">Quelli con il segno meno</option>
+              <option value="pos">Quelli senza il segno meno</option>
+              <option value="abs">Tutti</option>
+            </select>
+          </div>
+        </div>
+      </details>
+      <div class="field" id="csv-payer-field" hidden>
+        <label for="csv-payer">Pagate da</label>
+        <select id="csv-payer"></select>
+      </div>
+      <div>
+        <h3 id="csv-list-title" tabindex="-1">Da confermare</h3>
+        <p class="muted" id="csv-source" hidden></p>
+        <p class="muted" id="csv-summary" role="status"></p>
+        <button class="link" type="button" id="csv-toggle"></button>
+        <ul class="moves" id="csv-list"></ul>
+      </div>
+      <details id="csv-skipped">
+        <summary></summary>
+        <ul class="moves"></ul>
+      </details>
+      <div class="csv-confirm"><button class="primary" type="submit" id="csv-submit"></button></div>
+    </div>
+  </form>
   <p class="dialog-status" role="status"></p>
 </dialog>
 
@@ -526,6 +603,19 @@
   function updateExpense(expense) {
     if (!cloud) return commit(expenses.map(e => e.id === expense.id ? expense : e));
     cloud.add(expense); // stesso id: sostituisce la spesa esistente
+    return true;
+  }
+
+  function addMany(list) {
+    if (!cloud) return commit([...expenses, ...list]);
+    cloud.addMany(list);
+    return true;
+  }
+
+  function deleteMany(list) {
+    const ids = new Set(list.map(e => e.id));
+    if (!cloud) return commit(expenses.filter(e => !ids.has(e.id)));
+    cloud.removeMany(list);
     return true;
   }
 
@@ -1067,6 +1157,409 @@
     showToast(repeat ? 'Spesa aggiunta: si ripeterà ogni mese.' : 'Spesa aggiunta.');
   });
 
+  // --- Importazione da CSV ---
+
+  const csvDate = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
+  // Parole che suggeriscono la categoria quando il negozio non è già tra le spese.
+  const HINTS = [
+    ['Alimentari', /esselunga|coop\b|conad|carrefour|lidl|eurospin|\bmd\b|aldi\b|pam\b|despar|\bcrai\b|iper\b|supermerc|panific|macelleria|alimentar|penny market|\bbennet\b|tigros|naturasi/],
+    ['Ristoranti e bar', /ristorant|pizzer|trattoria|osteria|\bbar\b|caff[eè]|mcdonald|burger|sushi|deliveroo|just ?eat|glovo|gelater|autogrill|starbucks/],
+    ['Trasporti', /trenitalia|italo\b|trenord|\batm\b|atac\b|\bgtt\b|benzin|carburant|\beni\b|\bq8\b|\besso\b|\btamoil\b|\bip\b|telepass|autostrad|parchegg|easypark|taxi|uber|ryanair|easyjet|\bita airways|\bair\b|flixbus|enjoy/],
+    ['Casa e bollette', /\benel\b|\ba2a\b|\biren\b|\bhera\b|edison|energia|acquedott|\btim\b|vodafone|fastweb|\bwind|iliad|affitto|condomin|\bmutuo\b|leroy|ikea|bolletta|pagonline|\btari\b/],
+    ['Salute', /farmac|dentist|ospedal|medic|ottic|clinica|sanitari|ticket asl/],
+    ['Tempo libero', /netflix|spotify|disney|prime video|cinema|teatro|nintendo|playstation|steam|palestra|booking|airbnb|hotel|museo|ticketone/],
+    ['Acquisti', /amazon|amzn|ebay|zalando|zara|h&m|decathlon|mediaworld|unieuro|apple|ovs\b|shein|temu|vinted|aliexpress/],
+  ];
+  // Movimenti che spesso sono già compresi in un altro file.
+  const TRANSFER = /giroconto|american express|saldo carta|estratto conto carta|carta di credito|ricarica (carta|postepay|hype|conto)|\bnexi\b|salvadanaio|\bpocket\b|^convert/;
+  // Tipi di movimento che spostano denaro ma non sono spese, nei file dei servizi riconosciuti.
+  const NOT_SPENDING = /prelievo|trasferimento|withdraw|transfer to|blocco|hold|autorizzazione|authorization|exchange|cambio|top ?up|ricarica|salvadanai|savings|risparmi|investiment|investment|\bbanca\b|\bbank\b/;
+  const SOURCES = { paypal: 'PayPal', satispay: 'Satispay', revolut: 'Revolut', n26: 'N26', wise: 'Wise', google: 'Google Pay', own: 'Spese quotidiane' };
+  const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+  const ENGLISH_MONTHS = { jan: 1, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, dec: 12 };
+  const MAX_ROWS = 2000;
+
+  let table = null;  // { names, rows, columns: { source, date, desc, amount, ... } }
+  let moves = [];    // spese proposte: { expense, checked, note }
+
+  function decodeCsv(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
+    if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+
+  function splitCsv(text, separator) {
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    const endCell = () => { row.push(cell.trim()); cell = ''; };
+    const endRow = () => { endCell(); if (row.some(Boolean)) rows.push(row); row = []; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c !== '"') cell += c;
+        else if (text[i + 1] === '"') { cell += '"'; i++; }
+        else quoted = false;
+      } else if (c === '"' && !cell.trim()) { quoted = true; cell = ''; }
+      else if (c === separator) endCell();
+      else if (c === '\n' || (c === '\r' && text[i + 1] !== '\n')) endRow();
+      else if (c !== '\r') cell += c;
+    }
+    endRow();
+    return rows;
+  }
+
+  // Centesimi con segno, o null. L'ultimo separatore seguito da una o due cifre è quello decimale.
+  function parseSigned(text) {
+    let s = text.replace(/€|eur|[\s'’+]/gi, '').replace(/[−–]/g, '-');
+    const negative = /^-|-$|^\(.*\)$/.test(s);
+    s = s.replace(/^-|-$|[()]/g, '');
+    const m = s.match(/^(\d+|\d{1,3}(?:[.,]\d{3})+)?(?:[.,](\d{1,2}))?$/);
+    if (!s || !m) return null;
+    const cents = Number((m[1] ?? '0').replace(/[.,]/g, '')) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+    return negative ? -cents : cents;
+  }
+
+  // Anno più giorno (a) e mese (b). Se "sure" manca, giorno e mese potrebbero essere invertiti.
+  function dateParts(text) {
+    let m = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/);
+    if (m) return { y: +m[1], a: +m[3], b: +m[2], sure: true };
+    m = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/);
+    if (m) return { y: +m[3] + (m[3].length === 2 ? 2000 : 0), a: +m[1], b: +m[2] };
+    // 24 dic 2026 oppure Dec 24, 2026
+    const plain = normalize(text);
+    m = plain.match(/^(?<d>\d{1,2})[ -](?<m>[a-z]{3})[a-z]*\.?,?[ -](?<y>\d{4})/) ?? plain.match(/^(?<m>[a-z]{3})[a-z]*\.? (?<d>\d{1,2}),? (?<y>\d{4})/);
+    const month = m ? MONTHS.indexOf(m.groups.m) + 1 || ENGLISH_MONTHS[m.groups.m] : 0;
+    return month ? { y: +m.groups.y, a: +m.groups.d, b: month, sure: true } : null;
+  }
+
+  function toIso(parts, monthFirst) {
+    if (!parts) return null;
+    const [d, m] = monthFirst && !parts.sure ? [parts.b, parts.a] : [parts.a, parts.b];
+    const date = new Date(parts.y, m - 1, d);
+    if (parts.y < 1990 || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
+    return `${parts.y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  // Cerca le colonne dal nome; per ogni voce vale la prima regola che trova qualcosa.
+  function findColumns(cells) {
+    const names = cells.map(c => normalize(c).replace(/[^a-z]+/g, ' ').trim());
+    const find = (...patterns) => {
+      for (const pattern of patterns) {
+        const i = names.findIndex(n => pattern.test(n));
+        if (i >= 0) return i;
+      }
+      return -1;
+    };
+    const has = (...patterns) => patterns.every(pattern => find(pattern) >= 0);
+    const source = /^data descrizione categoria importo( pagata da)?$/.test(names.join(' ')) ? 'own'
+      : has(/^(lordo|gross)$/, /^(codice transazione|transaction id)$/) ? 'paypal'
+      : has(/^(nome|name)$/, /^(tipo|type)$/, /^(stato|status)$/, /^(disponibilita|buoni pasto|availability|meal vouchers)/) ? 'satispay'
+      : has(/^(product|prodotto)$/, /^(started date|data di inizio)/, /^(state|stato)$/) ? 'revolut'
+      : has(/^(partner name|payee)$/, /^amount eur$/) ? 'n26'
+      : has(/^transferwise id$/) ? 'wise'
+      : has(/^(time|ora|data e ora)$/, /^(payment method|metodo di pagamento)$/, /^(product|prodotto)$/) ? 'google' : '';
+    const paypal = source === 'paypal';
+    const debit = find(/^(addebiti|addebito|uscite|uscita|dare|debit|debito|paid out)\b/);
+    const amount = find(/^(lordo|gross)$/, /^importo( in)?( eur| euro)?$/, /^amount( eur)?$/, /^importo (?!estero|original)/, /^(amount|ammontare|netto|totale)\b/);
+    return {
+      source, debit,
+      date: find(/^(data|date)$/, /^data (dell )?(operazione|acquisto|transazione|movimento)/, /^(transaction|started|booking) date/, /^date time$/, /^data (contabile|registrazione)/, /^(data|date)\b/, /\bdate$/, /^(time|ora)$/),
+      amount: amount >= 0 ? amount : debit,
+      desc: find(...(paypal || source === 'satispay' ? [/^(nome|name)$/] : []), /^(partner name|payee|merchant|esercente)$/, /^(descrizione|description)\b/, /^(merchant|causale|beneficiario|dettagli)/, /descri|causale|esercente/, /^operazione$/),
+      // Usata quando la descrizione principale è vuota.
+      details: find(...(paypal ? [/^(tipo|type)$/] : []), /^(descrizione|description)\b/, /^payment reference$/, /^causale/),
+      fee: source === 'revolut' ? find(/^(fee|costo|commissione)$/) : -1, // addebitata oltre all'importo
+      type: source && source !== 'own' ? find(/^(tipo|type)$/, ...(paypal ? [/^(descrizione|description)$/] : [])) : -1,
+      currency: find(/^(valuta|currency|divisa)$/), // in alcuni estratti "Valuta" è una data: si controlla dopo
+      status: find(/^(stato|status|state)$/),
+      code: paypal ? find(/^(codice transazione|transaction id)$/) : -1,
+      reference: paypal ? find(/riferimento|^reference/) : -1,
+      category: find(/^categoria$/),
+      payer: find(/^pagata da$/),
+    };
+  }
+
+  function readTable(text) {
+    let best = null;
+    for (const separator of [';', ',', '\t', '|']) {
+      const rows = splitCsv(text.replace(/^\uFEFF/, ''), separator);
+      const widths = rows.slice(0, 40).map(row => row.length).sort((a, b) => a - b);
+      const width = widths[Math.floor(widths.length / 2)] ?? 0;
+      // Prima dell'intestazione le banche mettono spesso righe con conto e saldo.
+      const index = rows.slice(0, 40).findIndex(row => {
+        const c = findColumns(row);
+        return c.date >= 0 && c.amount >= 0 && c.date !== c.amount && !row.some(dateParts);
+      });
+      const score = (index >= 0 ? 100 : 0) + Math.min(width, 50);
+      if (width > 1 && (!best || score > best.score)) best = { rows, index, score };
+    }
+    if (!best) return null;
+    const { rows, index } = best;
+    const first = Math.max(0, rows.findIndex(row => row.some(dateParts)));
+    const header = index >= 0 ? rows[index] : [];
+    const data = rows.slice(index >= 0 ? index + 1 : first);
+    const width = Math.max(header.length, ...data.map(row => row.length));
+    const names = Array.from({ length: width }, (_, i) => header[i]
+      || `Colonna ${i + 1}${data[0]?.[i] ? ` (${data[0][i].slice(0, 25)})` : ''}`);
+    const columns = findColumns(header);
+    const codes = data.map(row => row[columns.currency]).filter(Boolean);
+    if (!codes.length || codes.filter(c => /^[A-Z]{3}$/.test(c)).length < codes.length / 2) columns.currency = -1;
+    return { names, rows: data, columns };
+  }
+
+  function guessSign() {
+    const { columns, rows } = table;
+    if (columns.source === 'own' || columns.source === 'google') return 'pos';
+    if (columns.source) return 'neg';
+    if (columns.amount === columns.debit) return 'abs';
+    const values = rows.map(row => parseSigned(row[columns.amount] ?? '')).filter(Boolean);
+    // Negli estratti delle carte (per esempio American Express) le spese sono di solito positive.
+    return values.filter(v => v < 0).length >= values.length / 2 ? 'neg' : 'pos';
+  }
+
+  function hash(text) {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      a = Math.imul(a ^ c, 2654435761);
+      b = Math.imul(b ^ c, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+
+  function guessCategory(description, known) {
+    const text = normalize(description);
+    return known.get(text) ?? HINTS.find(([, words]) => words.test(text))?.[0] ?? 'Altro';
+  }
+
+  function readMoves() {
+    const { rows, columns } = table;
+    const sign = $('csv-sign').value;
+    const cell = (row, name) => row[columns[name]] ?? '';
+    const dates = rows.map(row => dateParts(cell(row, 'date')));
+    // 03/25/2026 può essere solo mese/giorno; nei casi dubbi vale l'ordine italiano.
+    const unsure = dates.filter(d => d && !d.sure);
+    const monthFirst = unsure.some(d => d.b > 12) && !unsure.some(d => d.a > 12);
+    const known = new Map(expenses.map(e => [normalize(e.description), e.category]));
+    const existing = new Set(expenses.map(e => e.id));
+    const seen = new Map();
+    const skipped = [];
+    moves = [];
+
+    rows.forEach((row, i) => {
+      const date = toIso(dates[i], monthFirst);
+      const value = parseSigned(cell(row, 'amount'));
+      const type = normalize(cell(row, 'type'));
+      let description = cell(row, 'desc').replace(/^-$/, '');
+      const currency = cell(row, 'currency').toUpperCase();
+      const conversion = /conver.*(valuta|currency)|currency conver/.test(type);
+      if (conversion) {
+        // PayPal registra un acquisto in valuta estera con più righe: quella in euro è l'importo pagato.
+        const original = rows.find(other => other !== row && cell(other, 'currency').toUpperCase() !== 'EUR' && cell(other, 'desc')
+          && cell(row, 'reference') && [cell(other, 'code'), cell(other, 'reference')].includes(cell(row, 'reference')));
+        description ||= original ? cell(original, 'desc') : '';
+      }
+      if (columns.source === 'own') description = description.replace(/^'(?=[=+\-@])/, '');
+      description = (description || cell(row, 'details')).replace(/\s+/g, ' ').trim().slice(0, 100) || 'Movimento senza descrizione';
+
+      const skip = reason => skipped.push({ description, date, value, currency, reason });
+      if (!date && !value) return; // righe vuote, saldi e note in fondo al file
+      if (!date) return skip('data non riconosciuta');
+      if (value === null) return skip(cell(row, 'amount') ? 'importo non riconosciuto' : 'nessun addebito');
+      if (!value) return skip('importo a zero');
+      if (currency && currency !== 'EUR') return skip(`importo in ${currency}`);
+      if (sign === 'neg' ? value > 0 : sign === 'pos' && value < 0) return skip('entrata o rimborso');
+      const status = normalize(cell(row, 'status'));
+      if (/annull|rifiut|respint|negat|denied|declin|revert|cancel|fail|pending|sospes|attesa|^rimborsat|^refunded/.test(status)) return skip(`stato: ${cell(row, 'status')}`);
+      if (NOT_SPENDING.test(type)) return skip(cell(row, 'type'));
+
+      const cents = Math.abs(value) + Math.abs(parseSigned(cell(row, 'fee')) ?? 0);
+      // Lo stesso movimento ha sempre lo stesso id: reimportando il file viene riconosciuto,
+      // anche se nel frattempo la spesa è stata modificata.
+      const key = [date, cents, normalize(description)].join('|');
+      const count = seen.get(key) ?? 0;
+      seen.set(key, count + 1);
+      const id = 'csv' + hash(`${key}|${count}`);
+      if (existing.has(id)) return skip('già importato');
+      const category = columns.source === 'own' && CATEGORIES[cell(row, 'category')] ? cell(row, 'category') : guessCategory(description, known);
+      const payer = columns.source === 'own' && people().find(p => p.name === cell(row, 'payer'))?.id;
+      moves.push({ expense: { id, cents, description, category, date, ...(payer && { by: payer }) }, checked: true, note: '' });
+    });
+
+    flagDuplicates();
+    moves.sort((a, b) => b.expense.date.localeCompare(a.expense.date));
+    return skipped;
+  }
+
+  // Stesso importo a pochi giorni di distanza: probabilmente la spesa c'è già.
+  // Ogni spesa esistente può spiegare un solo movimento.
+  function flagDuplicates() {
+    const DAY = 86400000;
+    const byCents = Map.groupBy ? Map.groupBy(expenses, e => e.cents)
+      : expenses.reduce((map, e) => map.set(e.cents, [...(map.get(e.cents) ?? []), e]), new Map());
+    const used = new Set();
+    const distance = (a, b) => Math.abs(Date.parse(a.date) - Date.parse(b.date)) / DAY;
+    for (const move of moves) {
+      const { expense } = move;
+      const match = (byCents.get(expense.cents) ?? []).filter(e => !used.has(e.id) && distance(e, expense) <= 4)
+        .sort((a, b) => distance(a, expense) - distance(b, expense))[0];
+      if (match) {
+        used.add(match.id);
+        move.checked = false;
+        move.note = `Forse c'è già: «${match.description}», ${shortDate.format(new Date(match.date + 'T12:00'))}`;
+      } else if (!['paypal', 'satispay', 'own'].includes(table.columns.source)) {
+        const text = normalize(expense.description);
+        if (TRANSFER.test(text)) {
+          move.checked = false;
+          move.note = 'Sembra un trasferimento o il saldo di una carta';
+        } else if (/satispay/.test(text)) {
+          move.note = 'Se importi anche il file di Satispay, togli questa ricarica';
+        }
+      }
+    }
+  }
+
+  function csvError(message) {
+    $('csv-error').textContent = message;
+    $('csv-file').setAttribute('aria-invalid', String(Boolean(message)));
+  }
+
+  function resetCsv() {
+    table = null;
+    moves = [];
+    $('csv-form').reset();
+    $('csv-review').hidden = true;
+    csvError('');
+  }
+
+  function renderMoves() {
+    const { columns } = table;
+    const ready = columns.date >= 0 && columns.amount >= 0;
+    const skipped = ready ? readMoves() : (moves = [], []);
+    const dateText = date => date ? csvDate.format(new Date(date + 'T12:00')) : '';
+    $('csv-list').replaceChildren(...moves.map(move => {
+      const { expense } = move;
+      const li = el('li');
+      const label = el('label', 'move');
+      const input = el('input');
+      input.type = 'checkbox';
+      input.checked = move.checked;
+      input.addEventListener('change', () => { move.checked = input.checked; updateMoves(); });
+      const info = el('span');
+      info.append(el('span', 'desc', expense.description), ' ', el('span', 'cat', dateText(expense.date)));
+      if (move.note) info.append(' ', el('span', 'note', move.note));
+      label.append(input, info, ' ', el('span', 'amount', money(expense.cents)));
+      const select = el('select');
+      select.setAttribute('aria-label', `Categoria di ${expense.description}`);
+      select.append(...Object.keys(CATEGORIES).map(name => new Option(name)));
+      select.value = expense.category;
+      select.addEventListener('change', () => { expense.category = select.value; });
+      li.append(label, select);
+      return li;
+    }));
+    $('csv-skipped').hidden = !skipped.length;
+    $('csv-skipped').firstElementChild.textContent = skipped.length === 1 ? '1 movimento escluso' : `${skipped.length} movimenti esclusi`;
+    $('csv-skipped').lastElementChild.replaceChildren(...skipped.map(x => {
+      const li = el('li');
+      const value = x.value === null ? '' : `${(x.value / 100).toFixed(2).replace('.', ',')} ${x.currency || 'EUR'}`;
+      li.append(el('span', 'desc', x.description), ' ', el('span', 'cat', [dateText(x.date), value, x.reason].filter(Boolean).join(' · ')));
+      return li;
+    }));
+    $('csv-summary').dataset.empty = !ready ? 'Indica qui sopra le colonne con la data e l\'importo.'
+      : skipped.some(x => x.reason === 'già importato') ? 'Hai già importato tutte le spese di questo file.'
+      : 'Nessuna spesa trovata. Controlla le colonne del file e quali importi sono spese.';
+    if (!moves.length && !skipped.some(x => x.reason === 'già importato')) $('csv-columns').open = true;
+    updateMoves();
+  }
+
+  function updateMoves() {
+    const chosen = moves.filter(m => m.checked);
+    $('csv-summary').textContent = !moves.length ? $('csv-summary').dataset.empty
+      : `${chosen.length} di ${moves.length} selezionate · ${money(sum(chosen.map(m => m.expense)))}`;
+    $('csv-source').hidden = !table.columns.source;
+    $('csv-source').textContent = `File riconosciuto: ${SOURCES[table.columns.source]}`;
+    $('csv-toggle').hidden = !moves.length;
+    $('csv-toggle').textContent = chosen.length === moves.length ? 'Deseleziona tutte' : 'Seleziona tutte';
+    $('csv-submit').disabled = !chosen.length;
+    $('csv-submit').textContent = chosen.length === 1 ? 'Aggiungi 1 spesa' : `Aggiungi ${chosen.length} spese`;
+  }
+
+  $('csv-open').addEventListener('click', () => {
+    if ($('submit').disabled) return showToast('Le spese non sono ancora caricate. Riprova tra poco.');
+    resetCsv();
+    $('csv-payer-field').hidden = $('payer-field').hidden;
+    $('csv-payer').replaceChildren(...[...$('payer').options].map(o => new Option(o.text, o.value)));
+    $('csv-payer').value = people().find(p => p.me)?.id ?? '';
+    $('account-dialog').close();
+    $('csv-dialog').showModal();
+  });
+  $('csv-dialog').addEventListener('close', resetCsv);
+
+  $('csv-file').addEventListener('change', async () => {
+    const file = $('csv-file').files[0];
+    $('csv-review').hidden = true;
+    table = null;
+    csvError('');
+    if (!file) return;
+    let buffer;
+    try { buffer = file.size > 5e6 ? null : await file.arrayBuffer(); }
+    catch { return csvError('Non riesco a leggere il file. Riprova.'); }
+    if (file !== $('csv-file').files[0]) return; // nel frattempo è stato scelto un altro file
+    if (!buffer) return csvError('Il file è troppo grande. Esporta un periodo più breve.');
+    const start = String.fromCharCode(...new Uint8Array(buffer.slice(0, 4)));
+    if (start.startsWith('PK') || start.startsWith('\xD0\xCF')) return csvError('Questo è un file Excel. Aprilo e salvalo come CSV, poi riprova.');
+    if (start === '%PDF') return csvError('Questo è un PDF. Scarica i movimenti in formato CSV.');
+    const result = readTable(decodeCsv(buffer));
+    if (!result?.rows.length) return csvError('Non trovo movimenti in questo file. Controlla che sia un CSV.');
+    if (result.rows.length > MAX_ROWS) return csvError(`Il file ha più di ${MAX_ROWS} movimenti. Esporta un periodo più breve.`);
+    table = result;
+    for (const name of ['date', 'desc', 'amount']) {
+      $('csv-' + name).replaceChildren(new Option('Scegli…', '-1'), ...table.names.map((text, i) => new Option(text, i)));
+      $('csv-' + name).value = table.columns[name];
+    }
+    $('csv-sign').value = guessSign();
+    $('csv-columns').open = table.columns.date < 0 || table.columns.amount < 0;
+    $('csv-guide').open = false;
+    $('csv-review').hidden = false;
+    renderMoves();
+    $('csv-list-title').focus();
+  });
+  for (const name of ['date', 'desc', 'amount']) {
+    $('csv-' + name).addEventListener('change', () => {
+      table.columns[name] = Number($('csv-' + name).value);
+      if (name === 'amount') $('csv-sign').value = guessSign();
+      renderMoves();
+    });
+  }
+  $('csv-sign').addEventListener('change', renderMoves);
+  $('csv-toggle').addEventListener('click', () => {
+    const checked = moves.some(m => !m.checked);
+    for (const m of moves) m.checked = checked;
+    for (const input of $('csv-list').querySelectorAll('input')) input.checked = checked;
+    updateMoves();
+  });
+
+  $('csv-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!table) return;
+    if ($('submit').disabled) return showToast('Non è possibile salvare in questo momento. Riprova tra poco.');
+    const by = $('csv-payer').value;
+    const existing = new Set(expenses.map(e => e.id)); // un altro dispositivo potrebbe averle appena importate
+    const list = moves.filter(m => m.checked && !existing.has(m.expense.id))
+      .map(({ expense }) => ({ ...expense, ...(by && !expense.by && { by }) }));
+    if (list.length && !addMany(list)) return;
+    if (list.length && period !== 'all' && !list.some(e => monthOf(e) === period)) period = list.map(monthOf).sort().at(-1);
+    if (!list.every(matches)) clearFilters();
+    $('csv-dialog').close();
+    render();
+    $('list-title').focus({ preventScroll: true });
+    showToast(list.length === 1 ? '1 spesa aggiunta.' : `${list.length} spese aggiunte.`, list.length ? () => deleteMany(list) : null);
+  });
+
   // Mantiene allineate più schede aperte.
   window.addEventListener('storage', e => {
     if (!cloud && (e.key === KEY || e.key === RECURRING_KEY || e.key === null)) {
@@ -1216,6 +1709,7 @@
       status = '';
       clearFilters();
       stopEdit(); // una modifica in corso non deve finire in un altro elenco
+      $('csv-dialog').close();
       $('import').hidden = true;
       render();
       $('empty').hidden = true;
@@ -1228,9 +1722,23 @@
       const col = items = collection(db, 'users', uid, 'expenses');
       const ruleCol = rules = collection(db, 'users', uid, 'recurring');
       const inserting = new Set();
+      // Firestore accetta 500 scritture per gruppo, ma negli elenchi altrui le regole leggono
+      // il profilo del proprietario e le letture ammesse per gruppo sono 20.
+      const inBatches = (list, write) => {
+        const size = uid === user.uid ? 500 : 20;
+        const commits = [];
+        for (let i = 0; i < list.length; i += size) {
+          const batch = writeBatch(db);
+          for (const e of list.slice(i, i + size)) write(batch, e);
+          commits.push(batch.commit());
+        }
+        Promise.all(commits).catch(syncFailed);
+      };
       cloud = {
         add: e => setDoc(doc(col, e.id), toDoc(e)).catch(syncFailed),
         remove: e => deleteDoc(doc(col, e.id)).catch(syncFailed),
+        addMany: list => inBatches(list, (batch, e) => batch.set(doc(col, e.id), toDoc(e))),
+        removeMany: list => inBatches(list, (batch, e) => batch.delete(doc(col, e.id))),
         addRecurring: (rule, e) => writeBatch(db)
           .set(doc(ruleCol, rule.id), toRuleDoc(rule)).set(doc(col, e.id), toDoc(e)).commit().catch(syncFailed),
         saveRecurring: rule => setDoc(doc(ruleCol, rule.id), toRuleDoc(rule)).catch(syncFailed),
