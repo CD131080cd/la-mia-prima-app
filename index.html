@@ -101,6 +101,7 @@
     margin-top: 1rem; padding: 0.75rem 1rem;
     border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
   }
+  .invite-field { flex: 1 1 100%; }
   .primary:hover { filter: brightness(1.1); }
 
   .list { display: grid; gap: 1.5rem; align-content: start; min-width: 0; }
@@ -180,7 +181,22 @@
     <div class="account">
       <p class="muted" id="account-text" aria-live="polite">Le spese sono salvate solo in questo browser.</p>
       <button class="secondary" type="button" id="login" hidden>Accedi con Google per sincronizzare</button>
+      <button class="secondary" type="button" id="share" hidden>Condividi elenco</button>
+      <button class="secondary" type="button" id="unshare" hidden></button>
       <button class="secondary" type="button" id="logout" hidden>Esci</button>
+    </div>
+    <div class="import" id="join" hidden>
+      <p id="join-text"></p>
+      <button class="secondary" type="button" id="join-button">Unisciti all'elenco</button>
+    </div>
+    <div class="import" id="invite" hidden>
+      <div class="field invite-field">
+        <label for="invite-link">Link di invito</label>
+        <input id="invite-link" type="text" readonly aria-describedby="invite-help">
+        <span class="muted" id="invite-help">Invialo alla persona con cui condividere: vedrà e potrà modificare tutte le spese. Vale 7 giorni e per una sola persona.</span>
+      </div>
+      <button class="secondary" type="button" id="invite-copy">Copia link</button>
+      <button class="secondary" type="button" id="invite-send" hidden>Invia</button>
     </div>
     <div class="import" id="import" hidden>
       <p id="import-text"></p>
@@ -256,8 +272,10 @@
 
   // Gli importi sono salvati in centesimi interi, per evitare errori di arrotondamento.
   let expenses = load();
-  // Quando l'utente ha effettuato l'accesso contiene { add, remove }; altrimenti si usa localStorage.
+  // Quando l'utente ha effettuato l'accesso contiene { add, remove, sign }; altrimenti si usa localStorage.
   let cloud = null;
+  // Nome di chi ha inserito la spesa; vuoto se l'elenco non è condiviso.
+  let authorOf = () => '';
   let undoAction = null;
   let toastTimer;
   let period = isoToday().slice(0, -3); // mese mostrato (AAAA-MM) oppure 'all'
@@ -399,7 +417,7 @@
   function renderItem(e) {
     const li = el('li');
     const info = el('div');
-    info.append(el('div', 'desc', e.description), el('div', 'cat', e.category));
+    info.append(el('div', 'desc', e.description), el('div', 'cat', [e.category, authorOf(e)].filter(Boolean).join(' · ')));
     const name = `${e.description}, ${money(e.cents)}`;
     li.append(info, el('span', 'amount', money(e.cents)),
       iconButton('edit', `Modifica ${name}`, 'M3 15l1-4 8-8 3 3-8 8z', () => startEdit(e)),
@@ -439,10 +457,12 @@
     // Punto e virgola, virgola decimale e BOM: il formato che Excel in italiano apre direttamente.
     // L'apostrofo evita che un testo che inizia con = + - @ sia eseguito come formula.
     const text = v => `"${v.replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`;
+    const shared = inPeriod().some(e => authorOf(e));
     const rows = inPeriod()
       .toSorted((a, b) => a.date.localeCompare(b.date) || (a.id < b.id ? -1 : 1))
-      .map(e => [e.date, text(e.description), text(e.category), (e.cents / 100).toFixed(2).replace('.', ',')].join(';'));
-    const csv = '\uFEFF' + ['Data;Descrizione;Categoria;Importo', ...rows].join('\r\n') + '\r\n';
+      .map(e => [e.date, text(e.description), text(e.category), (e.cents / 100).toFixed(2).replace('.', ','),
+        ...(shared ? [text(authorOf(e))] : [])].join(';'));
+    const csv = '\uFEFF' + ['Data;Descrizione;Categoria;Importo' + (shared ? ';Inserita da' : ''), ...rows].join('\r\n') + '\r\n';
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = el('a');
     link.href = url;
@@ -507,10 +527,12 @@
       category: $('category').value,
       date: $('date').value,
     };
+    const original = expenses.find(e => e.id === editing);
+    if (original?.by) expense.by = original.by;
     // Mostra il mese della spesa, così è subito visibile nell'elenco.
     const previous = period;
     if (period !== 'all') period = monthOf(expense);
-    if (!(editing ? updateExpense(expense) : addExpense(expense))) {
+    if (!(editing ? updateExpense(expense) : addExpense(cloud ? cloud.sign(expense) : expense))) {
       period = previous;
       return;
     }
@@ -563,7 +585,7 @@
   function startSync({ initializeApp }, authSdk, storeSdk) {
     const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = authSdk;
     const { initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-            collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot } = storeSdk;
+            collection, doc, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, onSnapshot } = storeSdk;
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
@@ -572,60 +594,226 @@
       localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     });
 
-    let stopListening = () => {};
-    let items = null;
+    // Ogni elenco sta in users/{proprietario}/expenses. Il documento users/{uid} dice con chi è
+    // condiviso il proprio elenco (partner) oppure a quale elenco altrui si partecipa (joined).
+    const profileOf = uid => doc(db, 'users', uid);
+    const NO_PARTNER = { partner: deleteField(), partnerName: deleteField(), proof: deleteField(),
+                         invite: deleteField(), inviteExpires: deleteField() };
+    const invitation = location.hash.match(/^#invito=([\w-]+)\.([\w-]+)$/);
 
+    let stopProfile = () => {};
+    let stopList = () => {};
+    let user = null;
+    let profile = {};      // il proprio documento
+    let owner = null;      // uid del proprietario dell'elenco mostrato
+    let ownerProfile = {}; // documento del proprietario
+    let items = null;
+    let status = '';
+
+    const firstName = () => (user.displayName || user.email).split(' ')[0].slice(0, 60);
     const syncFailed = error => {
       console.error(error);
       showToast(error.code === 'permission-denied'
         ? 'Il database ha rifiutato la modifica: controlla le regole di Firestore.'
         : 'Sincronizzazione non riuscita. Riprova tra poco.');
     };
-    const toDoc = ({ cents, description, category, date }) => ({ cents, description, category, date });
+    const toDoc = ({ cents, description, category, date, by }) =>
+      ({ cents, description, category, date, ...(by && { by }) });
+    // L'autore si registra solo negli elenchi condivisi.
+    const signed = e => ownerProfile.partner && !e.by ? { ...e, by: user.uid } : e;
 
-    onAuthStateChanged(auth, user => {
-      stopListening();
-      stopListening = () => {};
-      stopEdit(); // una modifica in corso non deve finire in un altro account
+    authorOf = e => {
+      if (!ownerProfile.partner) return '';
+      const by = e.by ?? owner; // le spese precedenti alla condivisione sono del proprietario
+      return by === owner ? ownerProfile.name ?? '' : by === ownerProfile.partner ? ownerProfile.partnerName ?? '' : '';
+    };
+
+    onAuthStateChanged(auth, current => {
+      stopProfile();
+      closeList();
+      user = current;
+      profile = {};
       $('login').hidden = Boolean(user);
       $('logout').hidden = !user;
-      $('import').hidden = true;
+      $('submit').disabled = Boolean(user); // finché non si sa in quale elenco scrivere
+      $('invite').hidden = true;
+      renderSharing();
 
       if (!user) {
-        cloud = items = null;
         expenses = load();
         $('account-text').textContent = LOCAL_TEXT;
         render();
         return;
       }
+      $('account-text').textContent = 'Caricamento delle spese…';
+      stopProfile = onSnapshot(profileOf(user.uid), snapshot => {
+        profile = snapshot.data() ?? {};
+        const target = profile.joined ?? user.uid;
+        if (target === user.uid) ownerProfile = profile;
+        if (target !== owner) openList(target);
+        else render();
+        renderSharing();
+      }, error => {
+        // Senza le regole aggiornate la condivisione non è disponibile, ma il proprio elenco sì.
+        console.error(error);
+        if (!owner) openList(user.uid);
+      });
+    });
 
-      items = collection(db, 'users', user.uid, 'expenses');
-      const col = items;
-      cloud = {
-        add: e => setDoc(doc(col, e.id), toDoc(e)).catch(syncFailed),
-        remove: e => deleteDoc(doc(col, e.id)).catch(syncFailed),
-      };
+    function closeList() {
+      stopList();
+      stopList = () => {};
+      cloud = items = owner = null;
+      ownerProfile = {};
       expenses = [];
+      status = '';
+      stopEdit(); // una modifica in corso non deve finire in un altro elenco
+      $('import').hidden = true;
       render();
       $('empty').hidden = true;
-      $('account-text').textContent = 'Caricamento delle spese…';
+    }
+
+    function openList(uid) {
+      closeList();
+      owner = uid;
+      if (uid === user.uid) ownerProfile = profile;
+      const col = items = collection(db, 'users', uid, 'expenses');
+      cloud = {
+        add: e => setDoc(doc(col, e.id), toDoc(e)).catch(syncFailed),
+        sign: signed,
+        remove: e => deleteDoc(doc(col, e.id)).catch(syncFailed),
+      };
+      $('submit').disabled = false;
       offerImport();
 
-      stopListening = onSnapshot(col, { includeMetadataChanges: true }, snapshot => {
+      const readFailed = error => {
+        console.error(error);
+        status = error.code !== 'permission-denied' ? 'Impossibile leggere le spese. Ricarica la pagina.'
+          : uid === user.uid ? 'Accesso al database negato: controlla di aver pubblicato le regole di Firestore.'
+          : 'Non hai più accesso a questo elenco: la condivisione è stata interrotta.';
+        $('submit').disabled = true;
+        expenses = [];
+        render();
+        $('empty').hidden = true;
+        renderSharing();
+      };
+      const stopItems = onSnapshot(col, { includeMetadataChanges: true }, snapshot => {
         expenses = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
         const { fromCache, hasPendingWrites } = snapshot.metadata;
-        $('account-text').textContent = fromCache || hasPendingWrites
+        status = fromCache || hasPendingWrites
           ? `${user.email}: in attesa di sincronizzazione…`
           : `Sincronizzato con ${user.email}`;
         render();
         if (fromCache && snapshot.empty) $('empty').hidden = true;
+        renderSharing();
+      }, readFailed);
+      const stopOwner = uid === user.uid ? () => {} : onSnapshot(profileOf(uid), snapshot => {
+        ownerProfile = snapshot.data() ?? {};
+        render();
+        renderSharing();
       }, error => {
-        console.error(error);
-        $('account-text').textContent = error.code === 'permission-denied'
-          ? 'Accesso al database negato: controlla di aver pubblicato le regole di Firestore.'
-          : 'Impossibile leggere le spese. Ricarica la pagina.';
+        // Il proprietario ha tolto l'accesso: l'elenco già aperto va chiuso subito.
+        stopItems();
+        readFailed(error);
       });
+      stopList = () => { stopItems(); stopOwner(); };
+    }
+
+    function renderSharing() {
+      const joined = Boolean(user && profile.joined);
+      const other = joined ? ownerProfile.name : profile.partnerName;
+      if (user && status) $('account-text').textContent = status + (other ? ` · Condiviso con ${other}` : '');
+      $('share').hidden = !user || !owner || joined || Boolean(profile.partner);
+      $('unshare').hidden = !joined && !profile.partner;
+      $('unshare').textContent = joined ? "Lascia l'elenco condiviso" : 'Interrompi condivisione';
+      if (joined || profile.partner) $('invite').hidden = true;
+
+      const mine = user && invitation?.[1] === user.uid;
+      $('join').hidden = !invitation || !location.hash || joined || (user && !owner);
+      $('join-button').hidden = !user || mine || Boolean(profile.partner);
+      $('join-text').textContent = !user ? 'Hai ricevuto un invito a un elenco di spese condiviso. Accedi con Google per continuare.'
+        : mine ? "Questo è il tuo invito: va aperto dall'altra persona, con il suo account Google."
+        : profile.partner ? 'Condividi già il tuo elenco: interrompi la condivisione prima di unirti a un altro.'
+        : 'Hai ricevuto un invito a un elenco di spese condiviso. Unendoti, vedrai quello al posto del tuo.';
+    }
+
+    // Il profilo va creato prima di modificarlo: se nasce già con i dati della condivisione,
+    // a volte il dispositivo non riceve l'aggiornamento e resta sull'elenco sbagliato.
+    const ensureProfile = () => setDoc(profileOf(user.uid), { name: firstName() }, { merge: true });
+
+    async function withButton(id, action) {
+      $(id).disabled = true;
+      try { await action(); } finally { $(id).disabled = false; }
+    }
+
+    $('share').addEventListener('click', () => withButton('share', async () => {
+      const code = crypto.randomUUID();
+      try {
+        await ensureProfile();
+        await updateDoc(profileOf(user.uid), {
+          ...NO_PARTNER,
+          invite: code,
+          inviteExpires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        });
+      } catch (error) {
+        return syncFailed(error);
+      }
+      $('invite-link').value = `${location.origin}${location.pathname}#invito=${user.uid}.${code}`;
+      $('invite-send').hidden = !navigator.share;
+      $('invite').hidden = false;
+      $('invite-link').focus();
+      $('invite-link').select();
+    }));
+    $('invite-copy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText($('invite-link').value);
+        showToast('Link copiato.');
+      } catch {
+        $('invite-link').select();
+        showToast('Copia non riuscita: copia il link a mano.');
+      }
     });
+    $('invite-send').addEventListener('click', () =>
+      navigator.share({ title: 'Spese condivise', url: $('invite-link').value }).catch(() => {}));
+
+    $('join-button').addEventListener('click', () => withButton('join-button', async () => {
+      const [, ownerId, code] = invitation;
+      try {
+        await ensureProfile();
+        // In due passi: l'elenco si apre solo dopo che il server ha concesso l'accesso.
+        await updateDoc(profileOf(ownerId), { partner: user.uid, partnerName: firstName(), proof: code });
+        await updateDoc(profileOf(user.uid), { ...NO_PARTNER, joined: ownerId });
+      } catch (error) {
+        console.error(error);
+        return showToast(['permission-denied', 'not-found'].includes(error.code)
+          ? 'Invito scaduto o già usato: fattene mandare uno nuovo.'
+          : 'Non è stato possibile unirsi. Riprova tra poco.');
+      }
+      history.replaceState(null, '', location.pathname);
+      renderSharing();
+      showToast("Ora condividete lo stesso elenco.");
+    }));
+
+    $('unshare').addEventListener('click', () => withButton('unshare', async () => {
+      const { joined } = profile;
+      if (!confirm(joined
+        ? "Vuoi lasciare l'elenco condiviso? Le spese restano alla persona che ti ha invitato."
+        : `Vuoi interrompere la condivisione? ${profile.partnerName} non vedrà più le spese, che restano a te.`)) return;
+      try {
+        if (joined) {
+          await updateDoc(profileOf(user.uid), { joined: deleteField() });
+          // L'accesso potrebbe essere già stato tolto dal proprietario: in quel caso non c'è altro da fare.
+          await updateDoc(profileOf(joined), NO_PARTNER).catch(error => {
+            if (error.code !== 'permission-denied') throw error;
+          });
+        } else {
+          await updateDoc(profileOf(user.uid), NO_PARTNER);
+        }
+        showToast('Condivisione interrotta.');
+      } catch (error) {
+        syncFailed(error);
+      }
+    }));
 
     function offerImport() {
       const count = load().length;
@@ -644,7 +832,7 @@
         // Firestore accetta al massimo 500 scritture per gruppo.
         for (let i = 0; i < local.length; i += 500) {
           const batch = writeBatch(db);
-          for (const e of local.slice(i, i + 500)) batch.set(doc(col, e.id), toDoc(e));
+          for (const e of local.slice(i, i + 500)) batch.set(doc(col, e.id), toDoc(signed(e)));
           await batch.commit();
         }
         // Rimuove la copia locale solo dopo la conferma del server.
