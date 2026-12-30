@@ -2,47 +2,65 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Ogni utente ha un elenco di spese e può condividerlo con una sola persona ("partner").
+    // Ogni utente ha un elenco di spese e può condividerlo con altre persone ("members").
+    // "partner" viene dalla prima versione, che ammetteva una sola persona, e vale ancora.
     // Tutto ciò che non è permesso qui è negato.
     match /users/{uid} {
       function isOwner() {
         return request.auth != null && request.auth.uid == uid;
       }
-      function isPartner(profile) {
-        return request.auth != null && profile.get('partner', null) == request.auth.uid;
+      function isMember(profile) {
+        return request.auth != null
+          && (profile.get('partner', null) == request.auth.uid
+            || request.auth.uid in profile.get('members', {}));
+      }
+      // Chiavi cambiate dentro una mappa del profilo, oppure nel profilo stesso.
+      function changedIn(field) {
+        return request.resource.data.get(field, {}).diff(resource.data.get(field, {})).affectedKeys();
       }
       function changes() {
         return request.resource.data.diff(resource.data).affectedKeys();
       }
-      // Chi ha un invito valido può aggiungere solo se stesso, se il posto è libero.
-      function isJoining() {
-        return request.auth != null
-          && resource.data.get('partner', null) == null
-          && resource.data.invite is string
-          && request.resource.data.proof == resource.data.invite
-          && request.time < resource.data.inviteExpires
-          && request.resource.data.partner == request.auth.uid
-          && request.resource.data.partnerName is string
-          && request.resource.data.partnerName.size() <= 60
-          && changes().hasOnly(['partner', 'partnerName', 'proof']);
+      function isName(value) {
+        return value is string && value.size() <= 60;
       }
+      // Chi ha un invito valido può aggiungere solo se stesso, e nel farlo consuma l'invito.
+      function isJoining() {
+        let code = request.resource.data.proof;
+        return request.auth != null
+          && !isMember(resource.data)
+          && request.time < resource.data.invites[code]
+          && !(code in request.resource.data.invites)
+          && changedIn('invites').hasOnly([code])
+          && changedIn('members').hasOnly([request.auth.uid])
+          && isName(request.resource.data.members[request.auth.uid])
+          && request.resource.data.members.size() <= 20
+          && changes().hasOnly(['members', 'invites', 'proof']);
+      }
+      // Chi partecipa può togliere solo se stesso, lasciando il nome per le spese già pagate.
       function isLeaving() {
-        return isPartner(resource.data)
-          && !request.resource.data.keys().hasAny(['partner', 'partnerName', 'proof', 'invite', 'inviteExpires'])
-          && changes().hasOnly(['partner', 'partnerName', 'proof', 'invite', 'inviteExpires']);
+        return isMember(resource.data)
+          && !isMember(request.resource.data)
+          && changedIn('members').hasOnly([request.auth.uid])
+          && changedIn('past').hasOnly([request.auth.uid])
+          && isName(request.resource.data.past[request.auth.uid])
+          && (resource.data.get('partner', null) == request.auth.uid
+            ? !request.resource.data.keys().hasAny(['partner', 'partnerName', 'proof', 'invite', 'inviteExpires'])
+              && changes().hasOnly(['members', 'past', 'partner', 'partnerName', 'proof', 'invite', 'inviteExpires'])
+            : changes().hasOnly(['members', 'past']));
+      }
+      function isProfile(p) {
+        return p.keys().hasOnly(['name', 'members', 'past', 'invites', 'proof', 'joined',
+          'partner', 'partnerName', 'invite', 'inviteExpires']);
       }
 
-      allow read: if isOwner() || isPartner(resource.data);
+      allow read: if isOwner() || isMember(resource.data);
       allow create: if isOwner() && isProfile(request.resource.data);
       allow update: if (isOwner() && isProfile(request.resource.data)) || isJoining() || isLeaving();
 
-      function isProfile(p) {
-        return p.keys().hasOnly(['name', 'invite', 'inviteExpires', 'partner', 'partnerName', 'proof', 'joined']);
-      }
-
       function canUse() {
         return isOwner()
-          || isPartner(get(/databases/$(database)/documents/users/$(uid)).data);
+          || isMember(get(/databases/$(database)/documents/users/$(uid)).data);
       }
       function hasValidBasics(e) {
         return e.cents is int && e.cents > 0

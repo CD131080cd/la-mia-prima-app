@@ -146,7 +146,7 @@
   .check input { width: 1.35rem; min-height: 1.35rem; height: 1.35rem; margin: 0; flex: none; }
   .balance { margin-top: 0.75rem; }
   .problem { color: var(--error); font-weight: 500; }
-  .danger { color: var(--error); }
+  .danger, .link.danger { color: var(--error); }
 
   .tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 12px; background: var(--line); }
   .tabs button { min-height: 44px; border: 0; background: none; color: var(--muted); font-weight: 600; }
@@ -209,6 +209,20 @@
   .meters .value { font-weight: 600; }
   .meters .bar { grid-column: 1 / -1; height: 8px; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); border-radius: 0 4px 4px 0; }
   .bar span { display: block; height: 100%; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.75rem; }
+  .filter-bar p { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+  .link { min-height: 44px; padding: 0 0.25rem; border: 0; background: none; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.925rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .chip { position: relative; }
+  .chip input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+  .chip span { display: grid; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid var(--control); border-radius: 22px; font-weight: 500; }
+  .chip input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .chip input:checked + span::before { content: "✓ " / ""; grid-row: 1; margin-inline-end: 0.35rem; }
+  .chip input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .members li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; border-bottom: 1px solid var(--line); }
+  .members span { min-width: 0; overflow-wrap: anywhere; }
   .empty-summary { color: var(--muted); }
   .visually-hidden {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
@@ -267,6 +281,11 @@
     </div>
     <p class="total" id="total"></p>
     <p class="muted" id="today"></p>
+    <div class="filter-bar">
+      <button class="secondary" type="button" id="filter-button" aria-haspopup="dialog">Filtra</button>
+      <p id="filter-text" hidden></p>
+      <button class="link" type="button" id="filter-clear" hidden>Azzera</button>
+    </div>
   </header>
 
   <div id="notices" hidden>
@@ -363,6 +382,31 @@
   <p class="dialog-status" role="status"></p>
 </dialog>
 
+<dialog id="filter-dialog" aria-labelledby="filter-title">
+  <div class="dialog-head">
+    <h2 id="filter-title">Cosa vuoi vedere</h2>
+    <button class="icon" type="button" data-close aria-label="Chiudi"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg></button>
+  </div>
+  <form id="filter-form">
+    <div class="field">
+      <label for="filter-search">Cerca nella descrizione</label>
+      <input id="filter-search" type="search" autocomplete="off" enterkeyhint="search">
+    </div>
+    <fieldset>
+      <legend>Categorie</legend>
+      <div class="chips" id="filter-categories"></div>
+    </fieldset>
+    <fieldset id="filter-people-field" hidden>
+      <legend>Pagata da</legend>
+      <div class="chips" id="filter-people"></div>
+    </fieldset>
+    <p class="muted">Se non scegli nulla in un gruppo, vedi tutto.</p>
+    <button class="primary" type="submit" id="filter-apply"></button>
+    <button class="secondary" type="button" id="filter-reset">Azzera filtri</button>
+  </form>
+  <p class="dialog-status" role="status"></p>
+</dialog>
+
 <dialog id="account-dialog" aria-labelledby="account-title">
   <div class="dialog-head">
     <h2 id="account-title">Account e dati</h2>
@@ -371,18 +415,22 @@
   <div class="menu">
     <p class="muted" id="account-text">Le spese sono salvate solo in questo browser.</p>
     <button class="primary" type="button" id="login" hidden>Accedi con Google per sincronizzare</button>
-    <button class="secondary" type="button" id="share" hidden>Condividi elenco</button>
+    <div id="members" hidden>
+      <h3>Chi vede questo elenco</h3>
+      <ul class="members" id="members-list"></ul>
+    </div>
+    <button class="secondary" type="button" id="share" hidden>Invita una persona</button>
     <div class="import" id="invite" hidden>
       <div class="field invite-field">
         <label for="invite-link">Link di invito</label>
         <input id="invite-link" type="text" readonly aria-describedby="invite-help">
-        <span class="muted" id="invite-help">Invialo alla persona con cui condividere: vedrà e potrà modificare tutte le spese. Vale 7 giorni e per una sola persona.</span>
+        <span class="muted" id="invite-help">Chi lo apre vedrà e potrà modificare tutte le spese. Vale 7 giorni e per una sola persona: per invitarne altre, crea un link per ciascuna.</span>
       </div>
       <button class="secondary" type="button" id="invite-copy">Copia link</button>
       <button class="secondary" type="button" id="invite-send" hidden>Invia</button>
     </div>
     <button class="secondary" type="button" id="export"></button>
-    <button class="secondary" type="button" id="unshare" hidden></button>
+    <button class="secondary" type="button" id="unshare" hidden>Lascia l'elenco condiviso</button>
     <button class="secondary" type="button" id="logout" hidden>Esci</button>
   </div>
   <p class="dialog-status" role="status"></p>
@@ -426,10 +474,14 @@
   let canRepeat = true;
   // Quando l'utente ha effettuato l'accesso contiene le operazioni sul database; altrimenti si usa localStorage.
   let cloud = null;
-  // Persone che condividono l'elenco, [{ id, name, me }]; vuoto se non è condiviso.
+  // Persone dell'elenco, [{ id, name, me, owner, past }]; vuoto se non è mai stato condiviso.
+  // "past" indica chi non ha più accesso ma compare ancora nelle spese già pagate.
   let people = () => [];
   const payerOf = e => people().find(p => p.id === e.by || (!e.by && p.owner)); // senza autore: del proprietario
   const authorOf = e => payerOf(e)?.name ?? '';
+  const activePeople = () => people().filter(p => !p.past);
+  // Insiemi vuoti = nessun filtro. Non si salvano: riaprendo l'app si vede sempre tutto.
+  const filters = { search: '', categories: new Set(), people: new Set() };
   let undoAction = null;
   let toastTimer;
   let period = isoToday().slice(0, -3); // mese mostrato (AAAA-MM) oppure 'all'
@@ -565,15 +617,18 @@
     const visible = inPeriod();
     renderPeriods();
     $('total').textContent = money(sum(visible));
-    $('today').textContent = `Oggi: ${money(sum(expenses.filter(e => e.date === today)))}`
-      + (period === 'all' ? '' : ` · Da sempre: ${money(sum(expenses))}`);
+    const matching = expenses.filter(matches);
+    $('today').textContent = `Oggi: ${money(sum(matching.filter(e => e.date === today)))}`
+      + (period === 'all' ? '' : ` · Da sempre: ${money(sum(matching))}`);
+    renderFilters(visible.length);
     $('empty').hidden = visible.length > 0;
-    $('empty').textContent = expenses.length
+    $('empty').textContent = isFiltered() ? 'Nessuna spesa corrisponde ai filtri in questo periodo.' : expenses.length
       ? 'Nessuna spesa in questo mese.'
       : 'Ancora nessuna spesa. Tocca «Aggiungi» per inserire la prima.';
     $('export').hidden = $('by-category').hidden = visible.length === 0;
-    $('export').textContent = `Esporta CSV · ${$('period').selectedOptions[0].text}`;
-    $('empty-summary').hidden = visible.length > 0 || recurring.length > 0;
+    $('export').textContent = `Esporta CSV · ${$('period').selectedOptions[0].text}${isFiltered() ? ' (con filtri)' : ''}`;
+    $('empty-summary').hidden = visible.length > 0 || recurring.some(matches);
+    $('empty-summary').textContent = isFiltered() ? 'Nessuna spesa corrisponde ai filtri in questo periodo.' : 'Qui vedrai quanto spendi per categoria.';
     renderCategories(visible);
     renderPeople(visible);
     renderRecurring();
@@ -597,7 +652,54 @@
   }
 
   const monthOf = e => e.date.slice(0, -3);
-  const inPeriod = () => period === 'all' ? expenses : expenses.filter(e => monthOf(e) === period);
+  const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const isFiltered = () => Boolean(filters.search || filters.categories.size || filters.people.size);
+  const matches = e => (!filters.search || normalize(e.description).includes(normalize(filters.search)))
+    && (!filters.categories.size || filters.categories.has(e.category))
+    && (!filters.people.size || filters.people.has(payerOf(e)?.id));
+  const inPeriod = () => expenses.filter(e => (period === 'all' || monthOf(e) === period) && matches(e));
+
+  function clearFilters() {
+    filters.search = '';
+    filters.categories.clear();
+    filters.people.clear();
+    $('filter-search').value = '';
+  }
+
+  function renderFilters(count) {
+    const active = isFiltered();
+    const names = people().filter(p => filters.people.has(p.id)).map(p => p.name);
+    $('filter-text').textContent = [filters.search && `«${filters.search}»`, [...filters.categories].join(', '), names.join(', ')]
+      .filter(Boolean).join(' · ');
+    $('filter-text').hidden = $('filter-clear').hidden = !active;
+    $('filter-reset').disabled = !active;
+    $('filter-apply').textContent = count === 1 ? 'Mostra 1 spesa' : `Mostra ${count} spese`;
+    $('filter-people-field').hidden = people().length < 2;
+    renderChips('filter-categories', Object.keys(CATEGORIES).map(name => ({ id: name, name })), filters.categories);
+    renderChips('filter-people', people(), filters.people);
+  }
+
+  function renderChips(target, options, selected) {
+    const box = $(target);
+    // Ricrea le voci solo se cambiano, per non perdere la posizione della tastiera.
+    const key = JSON.stringify(options.map(o => [o.id, o.name]));
+    if (box.dataset.options !== key) {
+      box.dataset.options = key;
+      box.replaceChildren(...options.map(({ id, name }) => {
+        const label = el('label', 'chip');
+        const input = el('input');
+        input.type = 'checkbox';
+        input.value = id;
+        input.addEventListener('change', () => {
+          if (input.checked) selected.add(id); else selected.delete(id);
+          render();
+        });
+        label.append(input, el('span', '', name));
+        return label;
+      }));
+    }
+    for (const input of box.querySelectorAll('input')) input.checked = selected.has(input.value);
+  }
 
   function renderPeriods() {
     const months = [...new Set([isoToday().slice(0, -3), ...(period === 'all' ? [] : [period]), ...expenses.map(monthOf)])]
@@ -632,31 +734,53 @@
   }
 
   function renderPeople(items) {
-    const list = people();
-    $('by-person').hidden = !list.length || !items.length;
-    renderPayers(list);
-    if ($('by-person').hidden) return;
     const all = sum(items);
-    const paid = list.map(p => sum(items.filter(e => payerOf(e)?.id === p.id)));
-    const rows = list.map((p, i) => breakdownRow(p.name, paid[i], all));
-    const others = all - paid[0] - paid[1];
+    const paidBy = p => sum(items.filter(e => payerOf(e)?.id === p.id));
+    // Chi non ha più accesso compare solo se ha pagato qualcosa nel periodo.
+    const list = people().map(p => ({ ...p, paid: paidBy(p) }))
+      .filter(p => filters.people.size ? filters.people.has(p.id) : p.paid || !p.past);
+    renderPayers(people());
+    $('by-person').hidden = list.length < 2 || !items.length;
+    if ($('by-person').hidden) return;
+    const rows = list.toSorted((a, b) => b.paid - a.paid).map(p => breakdownRow(p.name, p.paid, all));
+    const others = all - sum(list.map(p => ({ cents: p.paid })));
     if (others) rows.push(breakdownRow('Altri', others, all));
     $('people').replaceChildren(...rows);
-    const debt = Math.floor(Math.abs(paid[0] - paid[1]) / 2);
-    const [debtor, creditor] = paid[0] < paid[1] ? list : [list[1], list[0]];
-    $('balance').textContent = debt
-      ? `Per dividere a metà, ${debtor.name} deve ${money(debt)} a ${creditor.name}.`
-      : 'Avete speso la stessa cifra.';
+
+    const active = list.filter(p => !p.past);
+    $('balance').hidden = active.length < 2 || filters.people.size > 0; // con solo alcune persone il conto non ha senso
+    const debts = settle(active);
+    $('balance').textContent = !debts.length ? 'Avete speso la stessa cifra.'
+      : active.length === 2 ? `Per dividere a metà, ${debts[0]}.`
+      : `Per dividere in parti uguali: ${debts.join('; ')}.`;
+  }
+
+  // Pareggia i conti con pochi passaggi: chi deve di più paga chi deve ricevere di più.
+  // I saldi sono moltiplicati per il numero di persone, così restano numeri interi.
+  function settle(list) {
+    const total = sum(list.map(p => ({ cents: p.paid })));
+    const balances = list.map(p => ({ name: p.name, value: p.paid * list.length - total }));
+    const debts = [];
+    for (;;) {
+      balances.sort((a, b) => a.value - b.value);
+      const debtor = balances[0], creditor = balances.at(-1);
+      const amount = Math.min(-debtor?.value, creditor?.value);
+      const cents = Math.floor(amount / list.length);
+      if (!(cents >= 1)) return debts;
+      debts.push(`${debtor.name} deve ${money(cents)} a ${creditor.name}`);
+      debtor.value += amount;
+      creditor.value -= amount;
+    }
   }
 
   function renderPayers(list) {
     const select = $('payer');
-    $('payer-field').hidden = !list.length;
+    $('payer-field').hidden = activePeople().length < 2;
     const key = JSON.stringify(list);
     if (select.dataset.people === key) return;
     const selected = select.value;
     select.dataset.people = key;
-    select.replaceChildren(...list.map(p => new Option(p.name, p.id)));
+    select.replaceChildren(...list.map(p => new Option(p.past ? `${p.name} (senza accesso)` : p.name, p.id)));
     if (list.some(p => p.id === selected)) select.value = selected;
     else resetPayer();
   }
@@ -664,9 +788,10 @@
 
   function renderRecurring() {
     $('repeat-field').hidden = !canRepeat || Boolean(editingRule) || isOccurrence(editingId);
-    $('recurring').hidden = !recurring.length;
-    $('recurring-total').textContent = `${money(sum(recurring))} al mese`;
-    $('recurring-list').replaceChildren(...recurring
+    const visible = recurring.filter(matches);
+    $('recurring').hidden = !visible.length;
+    $('recurring-total').textContent = `${money(sum(visible))} al mese`;
+    $('recurring-list').replaceChildren(...visible
       .toSorted((a, b) => a.day - b.day || (a.id < b.id ? -1 : 1))
       .map(rule => {
         const next = shortDate.format(new Date(nextDate(rule) + 'T12:00'));
@@ -721,6 +846,11 @@
     if (!$('description').value && !$('amount').value) $('date').value = isoToday();
     openForm();
   });
+  $('filter-button').addEventListener('click', () => $('filter-dialog').showModal());
+  $('filter-search').addEventListener('input', () => { filters.search = $('filter-search').value.trim(); render(); });
+  $('filter-form').addEventListener('submit', event => { event.preventDefault(); $('filter-dialog').close(); });
+  $('filter-reset').addEventListener('click', () => { clearFilters(); render(); });
+  $('filter-clear').addEventListener('click', () => { clearFilters(); render(); $('filter-button').focus(); });
   $('account-button').addEventListener('click', () => $('account-dialog').showModal());
   for (const button of document.querySelectorAll('[data-close]')) {
     button.addEventListener('click', () => button.closest('dialog').close());
@@ -921,6 +1051,7 @@
       period = previous;
       return;
     }
+    if (!matches(expense)) clearFilters(); // altrimenti la spesa appena salvata non si vedrebbe
     if (repeat) insertDue();
     render();
     if (editing) {
@@ -981,7 +1112,7 @@
   function startSync({ initializeApp }, authSdk, storeSdk) {
     const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = authSdk;
     const { initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-            collection, doc, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction, onSnapshot } = storeSdk;
+            collection, doc, setDoc, updateDoc, deleteDoc, deleteField, FieldPath, writeBatch, runTransaction, onSnapshot } = storeSdk;
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
@@ -990,11 +1121,14 @@
       localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     });
 
-    // Ogni elenco sta in users/{proprietario}/expenses. Il documento users/{uid} dice con chi è
-    // condiviso il proprio elenco (partner) oppure a quale elenco altrui si partecipa (joined).
+    // Ogni elenco sta in users/{proprietario}/expenses. Nel documento users/{uid}:
+    // members = chi può usare l'elenco { uid: nome }, past = chi non può più, invites = { codice: scadenza },
+    // joined = proprietario dell'elenco altrui a cui si partecipa.
+    // partner e partnerName vengono dalla prima versione, che ammetteva una sola persona.
     const profileOf = uid => doc(db, 'users', uid);
     const NO_PARTNER = { partner: deleteField(), partnerName: deleteField(), proof: deleteField(),
                          invite: deleteField(), inviteExpires: deleteField() };
+    const membersOf = p => ({ ...(p.partner && { [p.partner]: p.partnerName || 'Invitato' }), ...p.members });
     const invitation = location.hash.match(/^#invito=([\w-]+)\.([\w-]+)$/);
 
     let stopProfile = () => {};
@@ -1006,6 +1140,7 @@
     let items = null;
     let rules = null;      // raccolta delle spese ricorrenti
     let status = '';
+    const listFormat = new Intl.ListFormat('it-IT', { type: 'conjunction' });
     let state = 'wait';    // 'ok', 'wait' o 'error'
 
     const firstName = () => (user.displayName || user.email).split(' ')[0].slice(0, 60);
@@ -1020,12 +1155,20 @@
     const toRuleDoc = ({ cents, description, category, day, last, by }) =>
       ({ cents, description, category, day, last, ...(by && { by }) });
     // Chi paga si registra solo negli elenchi condivisi.
-    const signed = e => ownerProfile.partner && !e.by ? { ...e, by: user.uid } : e;
+    const signed = e => Object.keys(membersOf(ownerProfile)).length && !e.by ? { ...e, by: user.uid } : e;
 
-    people = () => user && owner && ownerProfile.partner ? [
-      { id: owner, name: ownerProfile.name || 'Proprietario', owner: true, me: owner === user.uid },
-      { id: ownerProfile.partner, name: ownerProfile.partnerName || 'Invitato', me: ownerProfile.partner === user.uid },
-    ] : [];
+    people = () => {
+      if (!user || !owner) return [];
+      const members = membersOf(ownerProfile);
+      const past = Object.entries(ownerProfile.past ?? {}).filter(([id]) => !(id in members) && id !== owner);
+      const others = [
+        ...Object.entries(members).map(([id, name]) => ({ id, name, me: id === user.uid })),
+        ...past.map(([id, name]) => ({ id, name, past: true })),
+      ].sort((a, b) => Boolean(a.past) - Boolean(b.past) || a.name.localeCompare(b.name));
+      return others.length
+        ? [{ id: owner, name: ownerProfile.name || 'Proprietario', owner: true, me: owner === user.uid }, ...others]
+        : [];
+    };
 
     onAuthStateChanged(auth, current => {
       stopProfile();
@@ -1071,6 +1214,7 @@
       expenses = [];
       recurring = [];
       status = '';
+      clearFilters();
       stopEdit(); // una modifica in corso non deve finire in un altro elenco
       $('import').hidden = true;
       render();
@@ -1161,22 +1305,58 @@
 
     function renderSharing() {
       const joined = Boolean(user && profile.joined);
-      const other = joined ? ownerProfile.name : profile.partnerName;
-      if (user && status) setAccount(state, status + (other ? ` · Condiviso con ${other}` : ''), firstName()[0].toUpperCase());
-      $('share').hidden = !user || !owner || joined || Boolean(profile.partner);
-      $('unshare').hidden = !joined && !profile.partner;
-      $('unshare').textContent = joined ? "Lascia l'elenco condiviso" : 'Interrompi condivisione';
-      if (joined || profile.partner) $('invite').hidden = true;
+      const others = activePeople().filter(p => !p.me).map(p => p.name);
+      const sharedWith = others.length > 3 ? `${others.length} persone` : listFormat.format(others);
+      if (user && status) setAccount(state, status + (others.length ? ` · Condiviso con ${sharedWith}` : ''), firstName()[0].toUpperCase());
+      $('share').hidden = !user || !owner || joined;
+      $('unshare').hidden = !joined;
+      if (joined) $('invite').hidden = true;
+      renderMembers(joined);
 
+      const hasMembers = Object.keys(membersOf(profile)).length > 0;
       const mine = user && invitation?.[1] === user.uid;
       $('join').hidden = !invitation || !location.hash || joined || (user && !owner);
-      $('join-button').hidden = Boolean(user) && (mine || Boolean(profile.partner));
+      $('join-button').hidden = Boolean(user) && (mine || hasMembers);
       $('join-button').textContent = user ? "Unisciti all'elenco" : 'Accedi con Google';
       $('join-text').textContent = !user ? 'Hai ricevuto un invito a un elenco di spese condiviso. Accedi con Google per continuare.'
         : mine ? "Questo è il tuo invito: va aperto dall'altra persona, con il suo account Google."
-        : profile.partner ? 'Condividi già il tuo elenco: interrompi la condivisione prima di unirti a un altro.'
+        : hasMembers ? 'Condividi già il tuo elenco: per unirti a un altro, prima rimuovi le persone dal tuo.'
         : 'Hai ricevuto un invito a un elenco di spese condiviso. Unendoti, vedrai quello al posto del tuo.';
       updateNotices();
+    }
+
+    function renderMembers(joined) {
+      const list = activePeople();
+      $('members').hidden = list.length < 2;
+      $('members-list').replaceChildren(...list.map(p => {
+        const li = el('li');
+        const notes = [p.me && 'tu', p.owner && 'proprietario'].filter(Boolean).join(', ');
+        li.append(el('span', '', notes ? `${p.name} (${notes})` : p.name));
+        if (!joined && !p.owner) {
+          const button = el('button', 'link danger', 'Rimuovi');
+          button.type = 'button';
+          button.setAttribute('aria-label', `Rimuovi ${p.name}`);
+          button.addEventListener('click', () => removeMember(p, button));
+          li.append(button);
+        }
+        return li;
+      }));
+    }
+
+    async function removeMember({ id, name }, button) {
+      if (!confirm(`Vuoi rimuovere ${name}? Non vedrà più le spese, che restano a te. Anche gli inviti non ancora usati verranno annullati.`)) return;
+      button.disabled = true;
+      try {
+        // Gli inviti si annullano perché chi era nell'elenco potrebbe conoscerli.
+        const legacy = profile.partner === id
+          ? NO_PARTNER : {};
+        await updateDoc(profileOf(user.uid), { ...legacy, invites: deleteField(), [`members.${id}`]: deleteField(), [`past.${id}`]: name });
+        $('invite').hidden = true;
+        showToast(`${name} non ha più accesso.`);
+      } catch (error) {
+        button.disabled = false;
+        syncFailed(error);
+      }
     }
 
     // Il profilo va creato prima di modificarlo: se nasce già con i dati della condivisione,
@@ -1192,10 +1372,10 @@
       const code = crypto.randomUUID();
       try {
         await ensureProfile();
+        const now = Date.now();
+        const valid = Object.entries(profile.invites ?? {}).filter(([, expires]) => expires.toMillis() > now);
         await updateDoc(profileOf(user.uid), {
-          ...NO_PARTNER,
-          invite: code,
-          inviteExpires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          invites: { ...Object.fromEntries(valid), [code]: new Date(now + 7 * 24 * 60 * 60 * 1000) },
         });
       } catch (error) {
         return syncFailed(error);
@@ -1224,8 +1404,9 @@
       try {
         await ensureProfile();
         // In due passi: l'elenco si apre solo dopo che il server ha concesso l'accesso.
-        await updateDoc(profileOf(ownerId), { partner: user.uid, partnerName: firstName(), proof: code });
-        await updateDoc(profileOf(user.uid), { ...NO_PARTNER, joined: ownerId });
+        await updateDoc(profileOf(ownerId), new FieldPath('members', user.uid), firstName(),
+          'proof', code, new FieldPath('invites', code), deleteField());
+        await updateDoc(profileOf(user.uid), { joined: ownerId, invites: deleteField() });
       } catch (error) {
         console.error(error);
         return showToast(['permission-denied', 'not-found'].includes(error.code)
@@ -1239,20 +1420,17 @@
 
     $('unshare').addEventListener('click', () => withButton('unshare', async () => {
       const { joined } = profile;
-      if (!confirm(joined
-        ? "Vuoi lasciare l'elenco condiviso? Le spese restano alla persona che ti ha invitato."
-        : `Vuoi interrompere la condivisione? ${profile.partnerName} non vedrà più le spese, che restano a te.`)) return;
+      if (!confirm("Vuoi lasciare l'elenco condiviso? Le spese restano a chi ti ha invitato.")) return;
+      const name = membersOf(ownerProfile)[user.uid] ?? firstName();
+      const legacy = ownerProfile.partner === user.uid
+        ? NO_PARTNER : {};
       try {
-        if (joined) {
-          await updateDoc(profileOf(user.uid), { joined: deleteField() });
-          // L'accesso potrebbe essere già stato tolto dal proprietario: in quel caso non c'è altro da fare.
-          await updateDoc(profileOf(joined), NO_PARTNER).catch(error => {
-            if (error.code !== 'permission-denied') throw error;
-          });
-        } else {
-          await updateDoc(profileOf(user.uid), NO_PARTNER);
-        }
-        showToast('Condivisione interrotta.');
+        await updateDoc(profileOf(user.uid), { joined: deleteField() });
+        // L'accesso potrebbe essere già stato tolto dal proprietario: in quel caso non c'è altro da fare.
+        await updateDoc(profileOf(joined), { ...legacy, [`members.${user.uid}`]: deleteField(), [`past.${user.uid}`]: name }).catch(error => {
+          if (error.code !== 'permission-denied') throw error;
+        });
+        showToast("Hai lasciato l'elenco condiviso.");
       } catch (error) {
         syncFailed(error);
       }
