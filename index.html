@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Spese quotidiane</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f3f5f4, #121715);
+    --surface: light-dark(#ffffff, #1b2220);
+    --text: light-dark(#17211d, #e8eeeb);
+    --muted: light-dark(#56635d, #9daca5);
+    --line: light-dark(#dfe5e2, #2d3734);
+    --control: light-dark(#76847d, #71807a);
+    --accent: light-dark(#0f6b4f, #6fd3ac);
+    --on-accent: light-dark(#ffffff, #0c2a20);
+    --error: light-dark(#b3261e, #ffb4ab);
+    accent-color: var(--accent);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  main {
+    max-width: 60rem;
+    margin-inline: auto;
+    padding: 2rem 1rem 6rem;
+    display: grid;
+    gap: 2rem;
+  }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: 1rem; font-weight: 600; color: var(--muted); }
+  h2 { font-size: 1.25rem; line-height: 1.3; }
+
+  .total {
+    font-size: clamp(2.5rem, 11vw, 4rem);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .muted { color: var(--muted); }
+
+  form {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 1.25rem;
+    display: grid;
+    gap: 1.1rem;
+  }
+  .field { display: grid; gap: 0.35rem; min-width: 0; }
+  label { font-weight: 600; font-size: 0.925rem; }
+  input, select {
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0.6rem 0.75rem;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--control);
+    border-radius: 8px;
+  }
+  [aria-invalid="true"] { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }
+  .error { color: var(--error); font-size: 0.875rem; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  button { font: inherit; cursor: pointer; border-radius: 8px; }
+  .primary {
+    min-height: 48px;
+    border: 0;
+    padding: 0.6rem 1rem;
+    font-weight: 600;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .primary:hover { filter: brightness(1.1); }
+
+  .list { display: grid; gap: 1.5rem; align-content: start; min-width: 0; }
+  .day-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .day-head h3 { font-size: 0.925rem; font-weight: 600; }
+  .day-head h3::first-letter { text-transform: uppercase; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    align-items: center;
+    gap: 0.5rem;
+    padding-block: 0.6rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .desc { overflow-wrap: anywhere; font-weight: 500; }
+  .cat { color: var(--muted); font-size: 0.875rem; }
+  .amount { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .delete {
+    width: 44px; height: 44px;
+    display: grid; place-items: center;
+    border: 0; background: none; color: var(--muted);
+  }
+  .delete:hover { color: var(--error); }
+
+  .toast {
+    position: fixed;
+    inset: auto 1rem 1rem;
+    width: fit-content;
+    max-width: calc(100% - 2rem);
+    margin-inline: auto;
+    display: flex; align-items: center; gap: 1rem;
+    padding: 0.5rem 1rem;
+    min-height: 48px;
+    border-radius: 10px;
+    background: var(--text);
+    color: var(--bg);
+  }
+  .toast button {
+    min-height: 44px; border: 0; background: none; color: inherit;
+    font-weight: 700; text-decoration: underline;
+  }
+  .toast button:focus-visible { outline-color: currentColor; }
+
+  @media (min-width: 48rem) {
+    main { grid-template-columns: 20rem minmax(0, 1fr); gap: 2.5rem 3rem; padding-top: 3rem; }
+    header { grid-column: 1 / -1; }
+    form { align-self: start; position: sticky; top: 1.5rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Totale spese</h1>
+    <p class="total" id="total"></p>
+    <p class="muted" id="today"></p>
+  </header>
+
+  <form id="form" novalidate aria-labelledby="form-title">
+    <h2 id="form-title">Nuova spesa</h2>
+    <div class="field">
+      <label for="amount">Importo (€)</label>
+      <input id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off"
+             placeholder="12,50" required aria-describedby="amount-error">
+      <span class="error" id="amount-error" aria-live="polite"></span>
+    </div>
+    <div class="field">
+      <label for="description">Descrizione</label>
+      <input id="description" name="description" type="text" maxlength="100" autocomplete="off"
+             required aria-describedby="description-error">
+      <span class="error" id="description-error" aria-live="polite"></span>
+    </div>
+    <div class="field">
+      <label for="category">Categoria</label>
+      <select id="category" name="category">
+        <option>Alimentari</option>
+        <option>Ristoranti e bar</option>
+        <option>Trasporti</option>
+        <option>Casa e bollette</option>
+        <option>Salute</option>
+        <option>Tempo libero</option>
+        <option>Acquisti</option>
+        <option>Altro</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="date">Data</label>
+      <input id="date" name="date" type="date" required aria-describedby="date-error">
+      <span class="error" id="date-error" aria-live="polite"></span>
+    </div>
+    <button class="primary" type="submit">Aggiungi spesa</button>
+  </form>
+
+  <section class="list" aria-labelledby="list-title">
+    <h2 id="list-title" tabindex="-1">Le tue spese</h2>
+    <p class="muted" id="empty">Ancora nessuna spesa. Aggiungi la prima con il modulo.</p>
+    <div class="list" id="days"></div>
+  </section>
+</main>
+
+<div role="status">
+  <div class="toast" id="toast" hidden>
+    <span id="toast-text"></span>
+    <button type="button" id="undo">Annulla</button>
+  </div>
+</div>
+
+<script>
+  const KEY = 'spese-quotidiane';
+  const $ = id => document.getElementById(id);
+  const form = $('form');
+  const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+  const dayFormat = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  // Gli importi sono salvati in centesimi interi, per evitare errori di arrotondamento.
+  let expenses = load();
+  let undoAction = null;
+  let toastTimer;
+
+  function load() {
+    let raw = null;
+    try {
+      raw = localStorage.getItem(KEY);
+      const data = JSON.parse(raw ?? '[]');
+      if (!Array.isArray(data)) throw new Error('Formato non valido');
+      return data;
+    } catch {
+      // Conserva una copia dei dati illeggibili invece di sovrascriverli.
+      try { if (raw) localStorage.setItem(KEY + '-backup', raw); } catch {}
+      return [];
+    }
+  }
+
+  // Applica la modifica solo se il salvataggio riesce.
+  function commit(next) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(next));
+    } catch {
+      showToast('Impossibile salvare: la memoria del browser è piena o disattivata.');
+      return false;
+    }
+    expenses = next;
+    render();
+    return true;
+  }
+
+  function isoToday() {
+    const d = new Date();
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+  }
+
+  // Accetta 12,50 · 12.50 · 1.234,56. Restituisce i centesimi, o null se non valido.
+  function parseCents(text) {
+    let s = text.replace(/[€\s]/g, '');
+    if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) s = s.replaceAll('.', '');
+    if (!/^\d{1,9}([.,]\d{1,2})?$/.test(s)) return null;
+    return Math.round(Number(s.replace(',', '.')) * 100) || null;
+  }
+
+  const sum = items => items.reduce((acc, e) => acc + e.cents, 0);
+  const money = cents => euro.format(cents / 100);
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function render() {
+    const today = isoToday();
+    $('total').textContent = money(sum(expenses));
+    $('today').textContent = `Oggi: ${money(sum(expenses.filter(e => e.date === today)))}`;
+    $('empty').hidden = expenses.length > 0;
+
+    const byDay = new Map();
+    for (const e of [...expenses].reverse()) {
+      if (!byDay.has(e.date)) byDay.set(e.date, []);
+      byDay.get(e.date).push(e);
+    }
+    const days = [...byDay].sort(([a], [b]) => b.localeCompare(a));
+    $('days').replaceChildren(...days.map(([date, items]) => {
+      const day = el('div');
+      const head = el('div', 'day-head');
+      const label = date === today ? 'Oggi' : dayFormat.format(new Date(date + 'T12:00'));
+      head.append(el('h3', '', label), el('span', '', money(sum(items))));
+      const ul = el('ul');
+      ul.append(...items.map(renderItem));
+      day.append(head, ul);
+      return day;
+    }));
+  }
+
+  function renderItem(e) {
+    const li = el('li');
+    const info = el('div');
+    info.append(el('div', 'desc', e.description), el('div', 'cat', e.category));
+    const del = el('button', 'delete');
+    del.type = 'button';
+    del.setAttribute('aria-label', `Elimina ${e.description}, ${money(e.cents)}`);
+    del.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg>';
+    del.addEventListener('click', () => remove(e));
+    li.append(info, el('span', 'amount', money(e.cents)), del);
+    return li;
+  }
+
+  function remove(expense) {
+    const index = expenses.findIndex(e => e.id === expense.id);
+    if (index < 0 || !commit(expenses.filter(e => e.id !== expense.id))) return;
+    $('list-title').focus();
+    showToast('Spesa eliminata.', () => commit(expenses.toSpliced(index, 0, expense)));
+  }
+
+  function showToast(text, undo = null) {
+    clearTimeout(toastTimer);
+    undoAction = undo;
+    $('toast-text').textContent = text;
+    $('undo').hidden = !undo;
+    $('toast').hidden = false;
+    toastTimer = setTimeout(hideToast, 8000);
+  }
+  function hideToast() { $('toast').hidden = true; undoAction = null; }
+
+  $('undo').addEventListener('click', () => {
+    const action = undoAction;
+    hideToast();
+    $('list-title').focus();
+    action?.();
+  });
+
+  const checks = {
+    amount: v => parseCents(v) === null ? 'Inserisci un importo maggiore di zero, ad esempio 12,50.' : '',
+    description: v => v.trim() ? '' : 'Scrivi una breve descrizione.',
+    date: v => v ? '' : 'Scegli una data valida.',
+  };
+  function setError(name, message) {
+    $(name).setAttribute('aria-invalid', String(Boolean(message)));
+    $(name + '-error').textContent = message;
+  }
+  for (const name of Object.keys(checks)) {
+    // Gli errori compaiono all'uscita dal campo e spariscono appena il valore è corretto.
+    $(name).addEventListener('change', () => setError(name, checks[name]($(name).value)));
+    $(name).addEventListener('input', () => { if (!checks[name]($(name).value)) setError(name, ''); });
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const invalid = Object.keys(checks).filter(name => {
+      const message = checks[name]($(name).value);
+      setError(name, message);
+      return message;
+    });
+    if (invalid.length) return $(invalid[0]).focus();
+
+    const saved = commit([...expenses, {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2),
+      cents: parseCents($('amount').value),
+      description: $('description').value.trim(),
+      category: $('category').value,
+      date: $('date').value,
+    }]);
+    if (!saved) return;
+    // Categoria e data restano, per inserire più spese di fila.
+    $('amount').value = '';
+    $('description').value = '';
+    $('amount').focus();
+    showToast('Spesa aggiunta.');
+  });
+
+  // Mantiene allineate più schede aperte.
+  window.addEventListener('storage', e => {
+    if (e.key === KEY || e.key === null) { expenses = load(); render(); }
+  });
+
+  $('date').value = isoToday();
+  render();
+</script>
+</body>
+</html>
