@@ -103,6 +103,11 @@
     margin-top: 1rem; padding: 0.75rem 1rem;
     border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
   }
+  .check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; }
+  .check input { width: 1.35rem; min-height: 1.35rem; height: 1.35rem; margin: 0; flex: none; }
+  .balance { margin-top: 0.5rem; }
+  summary { cursor: pointer; min-height: 44px; align-content: center; }
+  summary h2 { display: inline; }
   .invite-field { flex: 1 1 100%; }
   .primary:hover { filter: brightness(1.1); }
 
@@ -234,10 +239,18 @@
       </select>
     </div>
     <div class="field">
-      <label for="date">Data</label>
+      <label for="date" id="date-label">Data</label>
       <input id="date" name="date" type="date" required aria-describedby="date-error">
       <span class="error" id="date-error" aria-live="polite"></span>
     </div>
+    <div class="field" id="payer-field" hidden>
+      <label for="payer">Pagata da</label>
+      <select id="payer" name="payer"></select>
+    </div>
+    <label class="check" id="repeat-field">
+      <input id="repeat" name="repeat" type="checkbox">
+      Ripeti ogni mese
+    </label>
     <button class="primary" type="submit" id="submit">Aggiungi spesa</button>
     <button class="secondary" type="button" id="cancel-edit" hidden>Annulla modifica</button>
   </form>
@@ -247,6 +260,15 @@
       <h2>Per categoria</h2>
       <dl class="categories" id="categories"></dl>
     </div>
+    <div id="by-person" hidden>
+      <h2>Per persona</h2>
+      <dl class="categories" id="people"></dl>
+      <p class="muted balance" id="balance"></p>
+    </div>
+    <details id="recurring" hidden>
+      <summary><h2>Spese ricorrenti</h2> <span class="muted" id="recurring-total"></span></summary>
+      <ul id="recurring-list"></ul>
+    </details>
     <div class="list-head">
       <h2 id="list-title" tabindex="-1">Le tue spese</h2>
       <button class="secondary" type="button" id="export">Esporta CSV</button>
@@ -269,43 +291,56 @@
   const form = $('form');
   const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
   const percent = new Intl.NumberFormat('it-IT', { style: 'percent' });
+  const shortDate = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long' });
+  const EDIT_ICON = 'M3 15l1-4 8-8 3 3-8 8z';
+  const DELETE_ICON = 'M4 4l10 10M14 4L4 14';
   const monthFormat = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric' });
   const dayFormat = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   // Gli importi sono salvati in centesimi interi, per evitare errori di arrotondamento.
+  const RECURRING_KEY = 'spese-ricorrenti';
   let expenses = load();
-  // Quando l'utente ha effettuato l'accesso contiene { add, remove, sign }; altrimenti si usa localStorage.
+  // Spese ricorrenti: { id, cents, description, category, day, last, by }.
+  // "last" è l'ultimo mese (AAAA-MM) già inserito: le spese eliminate a mano non vengono ricreate.
+  let recurring = load(RECURRING_KEY);
+  let canRepeat = true;
+  // Quando l'utente ha effettuato l'accesso contiene le operazioni sul database; altrimenti si usa localStorage.
   let cloud = null;
-  // Nome di chi ha inserito la spesa; vuoto se l'elenco non è condiviso.
-  let authorOf = () => '';
+  // Persone che condividono l'elenco, [{ id, name, me }]; vuoto se non è condiviso.
+  let people = () => [];
+  const payerOf = e => people().find(p => p.id === e.by || (!e.by && p.owner)); // senza autore: del proprietario
+  const authorOf = e => payerOf(e)?.name ?? '';
   let undoAction = null;
   let toastTimer;
   let period = isoToday().slice(0, -3); // mese mostrato (AAAA-MM) oppure 'all'
   let editingId = null;
+  let editingRule = null; // spesa ricorrente in modifica
 
-  function load() {
+  function load(key = KEY) {
     let raw = null;
     try {
-      raw = localStorage.getItem(KEY);
+      raw = localStorage.getItem(key);
       const data = JSON.parse(raw ?? '[]');
       if (!Array.isArray(data)) throw new Error('Formato non valido');
       return data;
     } catch {
       // Conserva una copia dei dati illeggibili invece di sovrascriverli.
-      try { if (raw) localStorage.setItem(KEY + '-backup', raw); } catch {}
+      try { if (raw) localStorage.setItem(key + '-backup', raw); } catch {}
       return [];
     }
   }
 
   // Applica la modifica solo se il salvataggio riesce.
-  function commit(next) {
+  function commit(next, nextRecurring = recurring) {
     try {
+      localStorage.setItem(RECURRING_KEY, JSON.stringify(nextRecurring));
       localStorage.setItem(KEY, JSON.stringify(next));
     } catch {
       showToast('Impossibile salvare: la memoria del browser è piena o disattivata.');
       return false;
     }
     expenses = next;
+    recurring = nextRecurring;
     render();
     return true;
   }
@@ -326,6 +361,60 @@
     if (!cloud) return commit(expenses.filter(e => e.id !== expense.id));
     cloud.remove(expense);
     return true;
+  }
+
+  // Salva una spesa insieme alla regola che la ripete.
+  function addRecurring(rule, expense) {
+    if (!cloud) return commit([...expenses.filter(e => e.id !== expense.id), expense], [...recurring, rule]);
+    cloud.addRecurring(rule, expense);
+    return true;
+  }
+
+  function saveRecurring(rule) {
+    if (!cloud) return commit(expenses, [...recurring.filter(x => x.id !== rule.id), rule]) && (insertDue(), true);
+    cloud.saveRecurring(rule);
+    return true;
+  }
+
+  function deleteRecurring(rule) {
+    if (!cloud) return commit(expenses, recurring.filter(x => x.id !== rule.id));
+    cloud.removeRecurring(rule);
+    return true;
+  }
+
+  function shiftMonth(month, delta) {
+    const [y, m] = month.split('-').map(Number);
+    const n = y * 12 + m - 1 + delta;
+    return `${String(Math.floor(n / 12)).padStart(4, '0')}-${String(n % 12 + 1).padStart(2, '0')}`;
+  }
+
+  // Il giorno 31 diventa l'ultimo del mese nei mesi più corti.
+  function dateIn(month, day) {
+    const [y, m] = month.split('-').map(Number);
+    return `${month}-${String(Math.min(day, new Date(y, m, 0).getDate())).padStart(2, '0')}`;
+  }
+
+  const nextDate = rule => dateIn(shiftMonth(rule.last, 1), rule.day);
+
+  // Spese da inserire fino a oggi. L'id dipende da regola e mese, quindi non si creano doppioni.
+  function dueOf(rule) {
+    const due = [];
+    let { last } = rule;
+    while (nextDate({ ...rule, last }) <= isoToday() && due.length < 200) {
+      last = shiftMonth(last, 1);
+      const { cents, description, category, day, by } = rule;
+      due.push({ id: `${rule.id}-${last}`, cents, description, category, date: dateIn(last, day), ...(by && { by }) });
+    }
+    return { due, last };
+  }
+
+  function insertDue() {
+    if (cloud) return cloud.insertDue();
+    const results = recurring.map(rule => ({ rule, ...dueOf(rule) }));
+    const due = results.flatMap(x => x.due);
+    if (!due.length) return;
+    const ids = new Set(due.map(e => e.id));
+    commit([...expenses.filter(e => !ids.has(e.id)), ...due], results.map(x => ({ ...x.rule, last: x.last })));
   }
 
   function isoToday() {
@@ -364,6 +453,8 @@
       : 'Ancora nessuna spesa. Aggiungi la prima con il modulo.';
     $('export').hidden = $('by-category').hidden = visible.length === 0;
     renderCategories(visible);
+    renderPeople(visible);
+    renderRecurring();
 
     const byDay = new Map();
     for (const e of visible.toSorted((a, b) => a.id < b.id ? 1 : -1)) { // l'id inizia con l'ora di creazione
@@ -400,12 +491,70 @@
     const totals = new Map();
     for (const e of items) totals.set(e.category, (totals.get(e.category) ?? 0) + e.cents);
     const all = sum(items);
-    $('categories').replaceChildren(...[...totals].sort((a, b) => b[1] - a[1]).map(([name, cents]) => {
-      const row = el('div');
-      row.append(el('dt', '', name), el('dd', 'muted', cents / all < 0.01 ? '<1%' : percent.format(cents / all)), el('dd', '', money(cents)));
-      return row;
-    }));
+    $('categories').replaceChildren(...[...totals].sort((a, b) => b[1] - a[1])
+      .map(([name, cents]) => breakdownRow(name, cents, all)));
   }
+
+  function breakdownRow(name, cents, all) {
+    const share = cents / all;
+    const row = el('div');
+    row.append(el('dt', '', name), el('dd', 'muted', cents && share < 0.01 ? '<1%' : percent.format(share)), el('dd', '', money(cents)));
+    return row;
+  }
+
+  function renderPeople(items) {
+    const list = people();
+    $('by-person').hidden = !list.length || !items.length;
+    renderPayers(list);
+    if ($('by-person').hidden) return;
+    const all = sum(items);
+    const paid = list.map(p => sum(items.filter(e => payerOf(e)?.id === p.id)));
+    const rows = list.map((p, i) => breakdownRow(p.name, paid[i], all));
+    const others = all - paid[0] - paid[1];
+    if (others) rows.push(breakdownRow('Altri', others, all));
+    $('people').replaceChildren(...rows);
+    const debt = Math.floor(Math.abs(paid[0] - paid[1]) / 2);
+    const [debtor, creditor] = paid[0] < paid[1] ? list : [list[1], list[0]];
+    $('balance').textContent = debt
+      ? `Per dividere a metà, ${debtor.name} deve ${money(debt)} a ${creditor.name}.`
+      : 'Avete speso la stessa cifra.';
+  }
+
+  function renderPayers(list) {
+    const select = $('payer');
+    $('payer-field').hidden = !list.length;
+    const key = JSON.stringify(list);
+    if (select.dataset.people === key) return;
+    const selected = select.value;
+    select.dataset.people = key;
+    select.replaceChildren(...list.map(p => new Option(p.name, p.id)));
+    if (list.some(p => p.id === selected)) select.value = selected;
+    else resetPayer();
+  }
+  function resetPayer() { $('payer').value = people().find(p => p.me)?.id ?? ''; }
+
+  function renderRecurring() {
+    $('repeat-field').hidden = !canRepeat || Boolean(editingRule) || isOccurrence(editingId);
+    $('recurring').hidden = !recurring.length;
+    $('recurring-total').textContent = `${money(sum(recurring))} al mese`;
+    $('recurring-list').replaceChildren(...recurring
+      .toSorted((a, b) => a.day - b.day || (a.id < b.id ? -1 : 1))
+      .map(rule => {
+        const li = el('li');
+        const info = el('div');
+        const next = shortDate.format(new Date(nextDate(rule) + 'T12:00'));
+        info.append(el('div', 'desc', rule.description),
+          el('div', 'cat', [rule.category, authorOf(rule), `prossima: ${next}`].filter(Boolean).join(' · ')));
+        const name = `${rule.description}, ${money(rule.cents)}`;
+        li.append(info, el('span', 'amount', money(rule.cents)),
+          iconButton('edit', `Modifica spesa ricorrente ${name}`, EDIT_ICON, () => startEditRule(rule)),
+          iconButton('delete', `Non ripetere più ${name}`, DELETE_ICON, () => removeRule(rule)));
+        return li;
+      }));
+  }
+
+  // Vero se la spesa è stata generata da una regola ancora attiva.
+  const isOccurrence = id => Boolean(id) && recurring.some(rule => id.startsWith(rule.id + '-'));
 
   function iconButton(className, label, path, action) {
     const button = el('button', 'icon ' + className);
@@ -422,34 +571,58 @@
     info.append(el('div', 'desc', e.description), el('div', 'cat', [e.category, authorOf(e)].filter(Boolean).join(' · ')));
     const name = `${e.description}, ${money(e.cents)}`;
     li.append(info, el('span', 'amount', money(e.cents)),
-      iconButton('edit', `Modifica ${name}`, 'M3 15l1-4 8-8 3 3-8 8z', () => startEdit(e)),
-      iconButton('delete', `Elimina ${name}`, 'M4 4l10 10M14 4L4 14', () => remove(e)));
+      iconButton('edit', `Modifica ${name}`, EDIT_ICON, () => startEdit(e)),
+      iconButton('delete', `Elimina ${name}`, DELETE_ICON, () => remove(e)));
     return li;
   }
 
   function startEdit(e) {
     editingId = e.id;
+    editingRule = null;
+    fillForm(e, e.date);
+  }
+
+  function startEditRule(rule) {
+    editingId = null;
+    editingRule = rule;
+    fillForm(rule, nextDate(rule));
+  }
+
+  function fillForm(e, date) {
     $('amount').value = (e.cents / 100).toFixed(2).replace('.', ',');
     $('description').value = e.description;
     $('category').value = e.category;
-    $('date').value = e.date;
+    $('date').value = date;
+    $('payer').value = payerOf(e)?.id ?? '';
     updateFormMode();
     $('amount').focus();
   }
 
+  function removeRule(rule) {
+    if (!deleteRecurring(rule)) return;
+    if (editingRule?.id === rule.id) stopEdit();
+    $('list-title').focus();
+    showToast('Non si ripeterà più. Le spese già inserite restano.', () => saveRecurring(rule));
+  }
+
   function stopEdit() {
-    if (!editingId) return;
-    editingId = null;
+    if (!editingId && !editingRule) return;
+    editingId = editingRule = null;
     $('amount').value = $('description').value = '';
     $('date').value = isoToday();
+    resetPayer();
     updateFormMode();
   }
 
   function updateFormMode() {
     for (const name of Object.keys(checks)) setError(name, '');
-    $('form-title').textContent = editingId ? 'Modifica spesa' : 'Nuova spesa';
-    $('submit').textContent = editingId ? 'Salva modifiche' : 'Aggiungi spesa';
-    $('cancel-edit').hidden = !editingId;
+    const editing = Boolean(editingId || editingRule);
+    $('form-title').textContent = editingRule ? 'Modifica spesa ricorrente' : editing ? 'Modifica spesa' : 'Nuova spesa';
+    $('date-label').textContent = editingRule ? 'Prossima data' : 'Data';
+    $('submit').textContent = editing ? 'Salva modifiche' : 'Aggiungi spesa';
+    $('cancel-edit').hidden = !editing;
+    $('repeat').checked = false;
+    $('repeat-field').hidden = !canRepeat || Boolean(editingRule) || isOccurrence(editingId);
   }
 
   $('cancel-edit').addEventListener('click', () => { stopEdit(); $('list-title').focus(); });
@@ -464,7 +637,7 @@
       .toSorted((a, b) => a.date.localeCompare(b.date) || (a.id < b.id ? -1 : 1))
       .map(e => [e.date, text(e.description), text(e.category), (e.cents / 100).toFixed(2).replace('.', ','),
         ...(shared ? [text(authorOf(e))] : [])].join(';'));
-    const csv = '\uFEFF' + ['Data;Descrizione;Categoria;Importo' + (shared ? ';Inserita da' : ''), ...rows].join('\r\n') + '\r\n';
+    const csv = '\uFEFF' + ['Data;Descrizione;Categoria;Importo' + (shared ? ';Pagata da' : ''), ...rows].join('\r\n') + '\r\n';
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = el('a');
     link.href = url;
@@ -500,7 +673,16 @@
   const checks = {
     amount: v => parseCents(v) === null ? 'Inserisci un importo maggiore di zero, ad esempio 12,50.' : '',
     description: v => v.trim() ? '' : 'Scrivi una breve descrizione.',
-    date: v => v ? '' : 'Scegli una data valida.',
+    date: v => {
+      if (!v) return 'Scegli una data valida.';
+      if (editingRule && monthOf({ date: v }) <= editingRule.last) {
+        return `Questo mese è già stato inserito: scegli una data da ${monthFormat.format(new Date(shiftMonth(editingRule.last, 1) + '-01T12:00'))} in poi.`;
+      }
+      if ($('repeat').checked && monthOf({ date: v }) < shiftMonth(isoToday().slice(0, -3), -12)) {
+        return 'Per una spesa che si ripete, scegli una data degli ultimi 12 mesi o futura.';
+      }
+      return '';
+    },
   };
   function setError(name, message) {
     $(name).setAttribute('aria-invalid', String(Boolean(message)));
@@ -522,22 +704,45 @@
     if (invalid.length) return $(invalid[0]).focus();
 
     const editing = editingId;
-    const expense = {
-      id: editing ?? Date.now().toString(36) + Math.random().toString(36).slice(2),
+    const newId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+    const original = editingRule ?? expenses.find(e => e.id === editing);
+    const by = $('payer').value || original?.by;
+    const fields = {
       cents: parseCents($('amount').value),
       description: $('description').value.trim(),
       category: $('category').value,
-      date: $('date').value,
+      ...(by && { by }),
     };
-    const original = expenses.find(e => e.id === editing);
-    if (original?.by) expense.by = original.by;
+    const date = $('date').value;
+    const month = monthOf({ date });
+    const day = Number(date.slice(-2));
+
+    if (editingRule) {
+      const moved = date !== nextDate(editingRule);
+      const rule = {
+        ...fields, id: editingRule.id,
+        day: moved ? day : editingRule.day,
+        last: moved ? shiftMonth(month, -1) : editingRule.last,
+      };
+      if (!saveRecurring(rule)) return;
+      stopEdit();
+      $('list-title').focus();
+      showToast('Modifiche salvate: valgono dalle prossime spese.');
+      return;
+    }
+
+    const repeat = $('repeat').checked && !$('repeat-field').hidden;
+    const expense = { ...fields, id: editing ?? (repeat ? `${newId}-${month}` : newId), date };
+    const save = () => repeat ? addRecurring({ ...fields, id: newId, day, last: month }, expense)
+      : editing ? updateExpense(expense) : addExpense(expense);
     // Mostra il mese della spesa, così è subito visibile nell'elenco.
     const previous = period;
     if (period !== 'all') period = monthOf(expense);
-    if (!(editing ? updateExpense(expense) : addExpense(cloud ? cloud.sign(expense) : expense))) {
+    if (!save()) {
       period = previous;
       return;
     }
+    if (repeat) insertDue();
     render();
     if (editing) {
       stopEdit();
@@ -548,16 +753,28 @@
     // Categoria e data restano, per inserire più spese di fila.
     $('amount').value = '';
     $('description').value = '';
+    $('repeat').checked = false;
+    resetPayer();
     $('amount').focus();
-    showToast('Spesa aggiunta.');
+    showToast(repeat ? 'Spesa aggiunta: si ripeterà ogni mese.' : 'Spesa aggiunta.');
   });
 
   // Mantiene allineate più schede aperte.
   window.addEventListener('storage', e => {
-    if (!cloud && (e.key === KEY || e.key === null)) { expenses = load(); render(); }
+    if (!cloud && (e.key === KEY || e.key === RECURRING_KEY || e.key === null)) {
+      expenses = load();
+      recurring = load(RECURRING_KEY);
+      render();
+    }
+  });
+
+  // Se l'app resta aperta per giorni, al ritorno aggiorna "Oggi" e inserisce le spese ricorrenti.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { insertDue(); render(); }
   });
 
   $('date').value = isoToday();
+  insertDue();
   render();
 </script>
 
@@ -587,7 +804,7 @@
   function startSync({ initializeApp }, authSdk, storeSdk) {
     const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = authSdk;
     const { initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-            collection, doc, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, onSnapshot } = storeSdk;
+            collection, doc, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction, onSnapshot } = storeSdk;
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
@@ -610,6 +827,7 @@
     let owner = null;      // uid del proprietario dell'elenco mostrato
     let ownerProfile = {}; // documento del proprietario
     let items = null;
+    let rules = null;      // raccolta delle spese ricorrenti
     let status = '';
 
     const firstName = () => (user.displayName || user.email).split(' ')[0].slice(0, 60);
@@ -621,14 +839,15 @@
     };
     const toDoc = ({ cents, description, category, date, by }) =>
       ({ cents, description, category, date, ...(by && { by }) });
-    // L'autore si registra solo negli elenchi condivisi.
+    const toRuleDoc = ({ cents, description, category, day, last, by }) =>
+      ({ cents, description, category, day, last, ...(by && { by }) });
+    // Chi paga si registra solo negli elenchi condivisi.
     const signed = e => ownerProfile.partner && !e.by ? { ...e, by: user.uid } : e;
 
-    authorOf = e => {
-      if (!ownerProfile.partner) return '';
-      const by = e.by ?? owner; // le spese precedenti alla condivisione sono del proprietario
-      return by === owner ? ownerProfile.name ?? '' : by === ownerProfile.partner ? ownerProfile.partnerName ?? '' : '';
-    };
+    people = () => user && owner && ownerProfile.partner ? [
+      { id: owner, name: ownerProfile.name || 'Proprietario', owner: true, me: owner === user.uid },
+      { id: ownerProfile.partner, name: ownerProfile.partnerName || 'Invitato', me: ownerProfile.partner === user.uid },
+    ] : [];
 
     onAuthStateChanged(auth, current => {
       stopProfile();
@@ -643,6 +862,9 @@
 
       if (!user) {
         expenses = load();
+        recurring = load(RECURRING_KEY);
+        canRepeat = true;
+        insertDue();
         $('account-text').textContent = LOCAL_TEXT;
         render();
         return;
@@ -665,9 +887,10 @@
     function closeList() {
       stopList();
       stopList = () => {};
-      cloud = items = owner = null;
+      cloud = items = rules = owner = null;
       ownerProfile = {};
       expenses = [];
+      recurring = [];
       status = '';
       stopEdit(); // una modifica in corso non deve finire in un altro elenco
       $('import').hidden = true;
@@ -680,10 +903,30 @@
       owner = uid;
       if (uid === user.uid) ownerProfile = profile;
       const col = items = collection(db, 'users', uid, 'expenses');
+      const ruleCol = rules = collection(db, 'users', uid, 'recurring');
+      const inserting = new Set();
       cloud = {
         add: e => setDoc(doc(col, e.id), toDoc(e)).catch(syncFailed),
-        sign: signed,
         remove: e => deleteDoc(doc(col, e.id)).catch(syncFailed),
+        addRecurring: (rule, e) => writeBatch(db)
+          .set(doc(ruleCol, rule.id), toRuleDoc(rule)).set(doc(col, e.id), toDoc(e)).commit().catch(syncFailed),
+        saveRecurring: rule => setDoc(doc(ruleCol, rule.id), toRuleDoc(rule)).catch(syncFailed),
+        removeRecurring: rule => deleteDoc(doc(ruleCol, rule.id)).catch(syncFailed),
+        insertDue: () => {
+          for (const { id } of recurring.filter(rule => dueOf(rule).due.length && !inserting.has(rule.id))) {
+            inserting.add(id);
+            // La transazione evita doppioni e ripristini se due dispositivi si aprono insieme.
+            runTransaction(db, async tx => {
+              const snapshot = await tx.get(doc(ruleCol, id));
+              if (!snapshot.exists()) return;
+              const { due, last } = dueOf({ id, ...snapshot.data() });
+              if (!due.length) return;
+              for (const e of due) tx.set(doc(col, e.id), toDoc(e));
+              tx.update(doc(ruleCol, id), { last });
+            }).catch(error => console.error(error)) // senza rete si riprova alla prossima occasione
+              .finally(() => inserting.delete(id));
+          }
+        },
       };
       $('submit').disabled = false;
       offerImport();
@@ -695,6 +938,7 @@
           : 'Non hai più accesso a questo elenco: la condivisione è stata interrotta.';
         $('submit').disabled = true;
         expenses = [];
+        recurring = [];
         render();
         $('empty').hidden = true;
         renderSharing();
@@ -709,6 +953,18 @@
         if (fromCache && snapshot.empty) $('empty').hidden = true;
         renderSharing();
       }, readFailed);
+      canRepeat = true;
+      const stopRules = onSnapshot(ruleCol, { includeMetadataChanges: true }, snapshot => {
+        recurring = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        render();
+        if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) insertDue();
+      }, error => {
+        // Senza le regole aggiornate le spese ricorrenti non sono disponibili; il resto funziona.
+        console.error(error);
+        canRepeat = false;
+        recurring = [];
+        render();
+      });
       const stopOwner = uid === user.uid ? () => {} : onSnapshot(profileOf(uid), snapshot => {
         ownerProfile = snapshot.data() ?? {};
         render();
@@ -716,9 +972,10 @@
       }, error => {
         // Il proprietario ha tolto l'accesso: l'elenco già aperto va chiuso subito.
         stopItems();
+        stopRules();
         readFailed(error);
       });
-      stopList = () => { stopItems(); stopOwner(); };
+      stopList = () => { stopItems(); stopRules(); stopOwner(); };
     }
 
     function renderSharing() {
@@ -818,7 +1075,7 @@
     }));
 
     function offerImport() {
-      const count = load().length;
+      const count = load().length + load(RECURRING_KEY).length;
       $('import').hidden = count === 0;
       $('import-text').textContent = count === 1
         ? "In questo browser c'è 1 spesa non ancora nel tuo account."
@@ -828,7 +1085,9 @@
     $('import-button').addEventListener('click', async () => {
       const button = $('import-button');
       const col = items;
+      const ruleCol = rules;
       const local = load();
+      const localRules = load(RECURRING_KEY);
       button.disabled = true;
       try {
         // Firestore accetta al massimo 500 scritture per gruppo.
@@ -837,9 +1096,12 @@
           for (const e of local.slice(i, i + 500)) batch.set(doc(col, e.id), toDoc(signed(e)));
           await batch.commit();
         }
+        for (const rule of localRules) await setDoc(doc(ruleCol, rule.id), toRuleDoc(signed(rule)));
         // Rimuove la copia locale solo dopo la conferma del server.
         const done = new Set(local.map(e => e.id));
         localStorage.setItem(KEY, JSON.stringify(load().filter(e => !done.has(e.id))));
+        const doneRules = new Set(localRules.map(x => x.id));
+        localStorage.setItem(RECURRING_KEY, JSON.stringify(load(RECURRING_KEY).filter(x => !doneRules.has(x.id))));
         showToast('Spese aggiunte al tuo account.');
         if (items === col) offerImport();
       } catch (error) {

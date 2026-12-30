@@ -40,21 +40,37 @@ service cloud.firestore {
         return p.keys().hasOnly(['name', 'invite', 'inviteExpires', 'partner', 'partnerName', 'proof', 'joined']);
       }
 
+      function canUse() {
+        return isOwner()
+          || isPartner(get(/databases/$(database)/documents/users/$(uid)).data);
+      }
+      function hasValidBasics(e) {
+        return e.cents is int && e.cents > 0
+          && e.description is string && e.description.size() > 0 && e.description.size() <= 100
+          && e.category is string && e.category.size() <= 40
+          && (!('by' in e) || (e.by is string && e.by.size() <= 128));
+      }
+
       match /expenses/{expenseId} {
-        function canUse() {
-          return isOwner()
-            || isPartner(get(/databases/$(database)/documents/users/$(uid)).data);
-        }
         function isValid(e) {
           return e.keys().hasOnly(['cents', 'description', 'category', 'date', 'by'])
-            && e.cents is int && e.cents > 0
-            && e.description is string && e.description.size() > 0 && e.description.size() <= 100
-            && e.category is string && e.category.size() <= 40
-            && e.date is string && e.date.matches('^[0-9]{4,6}-[0-9]{2}-[0-9]{2}$')
-            && (!('by' in e) || (e.by is string && e.by.size() <= 128));
+            && hasValidBasics(e)
+            && e.date is string && e.date.matches('^[0-9]{4,6}-[0-9]{2}-[0-9]{2}$');
         }
         allow read, delete: if canUse();
         allow create, update: if canUse() && isValid(request.resource.data);
+      }
+
+      // Spese che si ripetono ogni mese.
+      match /recurring/{ruleId} {
+        function isValidRule(e) {
+          return e.keys().hasOnly(['cents', 'description', 'category', 'day', 'last', 'by'])
+            && hasValidBasics(e)
+            && e.day is int && e.day >= 1 && e.day <= 31
+            && e.last is string && e.last.matches('^[0-9]{4,6}-[0-9]{2}$');
+        }
+        allow read, delete: if canUse();
+        allow create, update: if canUse() && isValidRule(request.resource.data);
       }
     }
   }
