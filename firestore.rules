@@ -1,0 +1,21 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Ogni utente legge e modifica solo le proprie spese. Tutto il resto è negato.
+    match /users/{uid}/expenses/{expenseId} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function isValid(e) {
+        return e.keys().hasOnly(['cents', 'description', 'category', 'date'])
+          && e.cents is int && e.cents > 0
+          && e.description is string && e.description.size() > 0 && e.description.size() <= 100
+          && e.category is string && e.category.size() <= 40
+          && e.date is string && e.date.matches('^[0-9]{4,6}-[0-9]{2}-[0-9]{2}$');
+      }
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && isValid(request.resource.data);
+    }
+  }
+}

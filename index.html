@@ -82,6 +82,25 @@
     background: var(--accent);
     color: var(--on-accent);
   }
+  .secondary {
+    min-height: 44px;
+    padding: 0.4rem 0.9rem;
+    font-weight: 600;
+    border: 1px solid var(--control);
+    background: var(--surface);
+    color: var(--text);
+  }
+  .secondary:hover { border-color: var(--accent); }
+  button:disabled { opacity: 0.6; cursor: default; }
+  .account, .import {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+  }
+  .account { margin-top: 1rem; font-size: 0.925rem; }
+  .account p { min-width: 0; overflow-wrap: anywhere; }
+  .import {
+    margin-top: 1rem; padding: 0.75rem 1rem;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  }
   .primary:hover { filter: brightness(1.1); }
 
   .list { display: grid; gap: 1.5rem; align-content: start; min-width: 0; }
@@ -147,6 +166,15 @@
     <h1>Totale spese</h1>
     <p class="total" id="total"></p>
     <p class="muted" id="today"></p>
+    <div class="account">
+      <p class="muted" id="account-text" aria-live="polite">Le spese sono salvate solo in questo browser.</p>
+      <button class="secondary" type="button" id="login" hidden>Accedi con Google per sincronizzare</button>
+      <button class="secondary" type="button" id="logout" hidden>Esci</button>
+    </div>
+    <div class="import" id="import" hidden>
+      <p id="import-text"></p>
+      <button class="secondary" type="button" id="import-button">Aggiungile al mio account</button>
+    </div>
   </header>
 
   <form id="form" novalidate aria-labelledby="form-title">
@@ -207,6 +235,8 @@
 
   // Gli importi sono salvati in centesimi interi, per evitare errori di arrotondamento.
   let expenses = load();
+  // Quando l'utente ha effettuato l'accesso contiene { add, remove }; altrimenti si usa localStorage.
+  let cloud = null;
   let undoAction = null;
   let toastTimer;
 
@@ -234,6 +264,18 @@
     }
     expenses = next;
     render();
+    return true;
+  }
+
+  function addExpense(expense) {
+    if (!cloud) return commit([...expenses, expense]);
+    cloud.add(expense);
+    return true;
+  }
+
+  function deleteExpense(expense) {
+    if (!cloud) return commit(expenses.filter(e => e.id !== expense.id));
+    cloud.remove(expense);
     return true;
   }
 
@@ -267,7 +309,7 @@
     $('empty').hidden = expenses.length > 0;
 
     const byDay = new Map();
-    for (const e of [...expenses].reverse()) {
+    for (const e of expenses.toSorted((a, b) => a.id < b.id ? 1 : -1)) { // l'id inizia con l'ora di creazione
       if (!byDay.has(e.date)) byDay.set(e.date, []);
       byDay.get(e.date).push(e);
     }
@@ -298,10 +340,9 @@
   }
 
   function remove(expense) {
-    const index = expenses.findIndex(e => e.id === expense.id);
-    if (index < 0 || !commit(expenses.filter(e => e.id !== expense.id))) return;
+    if (!deleteExpense(expense)) return;
     $('list-title').focus();
-    showToast('Spesa eliminata.', () => commit(expenses.toSpliced(index, 0, expense)));
+    showToast('Spesa eliminata.', () => addExpense(expense));
   }
 
   function showToast(text, undo = null) {
@@ -345,13 +386,13 @@
     });
     if (invalid.length) return $(invalid[0]).focus();
 
-    const saved = commit([...expenses, {
+    const saved = addExpense({
       id: Date.now().toString(36) + Math.random().toString(36).slice(2),
       cents: parseCents($('amount').value),
       description: $('description').value.trim(),
       category: $('category').value,
       date: $('date').value,
-    }]);
+    });
     if (!saved) return;
     // Categoria e data restano, per inserire più spese di fila.
     $('amount').value = '';
@@ -362,11 +403,147 @@
 
   // Mantiene allineate più schede aperte.
   window.addEventListener('storage', e => {
-    if (e.key === KEY || e.key === null) { expenses = load(); render(); }
+    if (!cloud && (e.key === KEY || e.key === null)) { expenses = load(); render(); }
   });
 
   $('date').value = isoToday();
   render();
+</script>
+
+<script type="module">
+  // Sincronizzazione tra dispositivi (Firebase). La configurazione non è segreta:
+  // i dati sono protetti dalle regole in firestore.rules.
+  const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
+  const firebaseConfig = {
+    apiKey: 'AIzaSyA_FS6oLd46_a2JnNdMR9toNRRfJSyubFI',
+    authDomain: 'spese-2527b.firebaseapp.com',
+    projectId: 'spese-2527b',
+    storageBucket: 'spese-2527b.firebasestorage.app',
+    messagingSenderId: '683360949109',
+    appId: '1:683360949109:web:d61b6c27ebc5d52a04393c',
+  };
+  const LOCAL_TEXT = 'Le spese sono salvate solo in questo browser.';
+
+  try {
+    const [appSdk, authSdk, storeSdk] = await Promise.all(
+      ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map(file => import(SDK + file)));
+    startSync(appSdk, authSdk, storeSdk);
+  } catch (error) {
+    console.error(error);
+    $('account-text').textContent = LOCAL_TEXT + ' Sincronizzazione non raggiungibile: controlla la connessione e ricarica la pagina.';
+  }
+
+  function startSync({ initializeApp }, authSdk, storeSdk) {
+    const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = authSdk;
+    const { initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+            collection, doc, setDoc, deleteDoc, writeBatch, onSnapshot } = storeSdk;
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    // La copia locale permette di aggiungere spese anche senza rete.
+    const db = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    });
+
+    let stopListening = () => {};
+    let items = null;
+
+    const syncFailed = error => {
+      console.error(error);
+      showToast(error.code === 'permission-denied'
+        ? 'Il database ha rifiutato la modifica: controlla le regole di Firestore.'
+        : 'Sincronizzazione non riuscita. Riprova tra poco.');
+    };
+    const toDoc = ({ cents, description, category, date }) => ({ cents, description, category, date });
+
+    onAuthStateChanged(auth, user => {
+      stopListening();
+      stopListening = () => {};
+      $('login').hidden = Boolean(user);
+      $('logout').hidden = !user;
+      $('import').hidden = true;
+
+      if (!user) {
+        cloud = items = null;
+        expenses = load();
+        $('account-text').textContent = LOCAL_TEXT;
+        render();
+        return;
+      }
+
+      items = collection(db, 'users', user.uid, 'expenses');
+      const col = items;
+      cloud = {
+        add: e => setDoc(doc(col, e.id), toDoc(e)).catch(syncFailed),
+        remove: e => deleteDoc(doc(col, e.id)).catch(syncFailed),
+      };
+      expenses = [];
+      render();
+      $('empty').hidden = true;
+      $('account-text').textContent = 'Caricamento delle spese…';
+      offerImport();
+
+      stopListening = onSnapshot(col, { includeMetadataChanges: true }, snapshot => {
+        expenses = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        const { fromCache, hasPendingWrites } = snapshot.metadata;
+        $('account-text').textContent = fromCache || hasPendingWrites
+          ? `${user.email}: in attesa di sincronizzazione…`
+          : `Sincronizzato con ${user.email}`;
+        render();
+        if (fromCache && snapshot.empty) $('empty').hidden = true;
+      }, error => {
+        console.error(error);
+        $('account-text').textContent = error.code === 'permission-denied'
+          ? 'Accesso al database negato: controlla di aver pubblicato le regole di Firestore.'
+          : 'Impossibile leggere le spese. Ricarica la pagina.';
+      });
+    });
+
+    function offerImport() {
+      const count = load().length;
+      $('import').hidden = count === 0;
+      $('import-text').textContent = count === 1
+        ? "In questo browser c'è 1 spesa non ancora nel tuo account."
+        : `In questo browser ci sono ${count} spese non ancora nel tuo account.`;
+    }
+
+    $('import-button').addEventListener('click', async () => {
+      const button = $('import-button');
+      const col = items;
+      const local = load();
+      button.disabled = true;
+      try {
+        // Firestore accetta al massimo 500 scritture per gruppo.
+        for (let i = 0; i < local.length; i += 500) {
+          const batch = writeBatch(db);
+          for (const e of local.slice(i, i + 500)) batch.set(doc(col, e.id), toDoc(e));
+          await batch.commit();
+        }
+        // Rimuove la copia locale solo dopo la conferma del server.
+        const done = new Set(local.map(e => e.id));
+        localStorage.setItem(KEY, JSON.stringify(load().filter(e => !done.has(e.id))));
+        showToast('Spese aggiunte al tuo account.');
+        if (items === col) offerImport();
+      } catch (error) {
+        syncFailed(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    $('login').addEventListener('click', async () => {
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (error) {
+        if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)) return;
+        console.error(error);
+        showToast(error.code === 'auth/popup-blocked'
+          ? 'Il browser ha bloccato la finestra di accesso: consenti i popup e riprova.'
+          : 'Accesso non riuscito. Apri l\'app dal suo indirizzo web e riprova.');
+      }
+    });
+    $('logout').addEventListener('click', () => signOut(auth).catch(syncFailed));
+  }
 </script>
 </body>
 </html>
