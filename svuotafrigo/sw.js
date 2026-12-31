@@ -1,5 +1,5 @@
 // Fa aprire l'app anche senza rete. I dati non passano da qui: li gestiscono il browser e Firestore.
-const CACHE = 'svuotafrigo-1';
+const CACHE = 'svuotafrigo-2';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const FILES = ['./', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'apple-touch-icon.png'];
 const LIBS = ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map(f => SDK + f);
