@@ -222,6 +222,7 @@
   .chip input:checked + span::before { content: "✓ " / ""; grid-row: 1; margin-inline-end: 0.35rem; }
   .chip input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
   .members li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; border-bottom: 1px solid var(--line); }
+  .members .cat { display: block; }
   .members span { min-width: 0; overflow-wrap: anywhere; }
   #csv-dialog h3 { margin-top: 0.25rem; }
   .guide { display: grid; gap: 0.6rem; padding-bottom: 0.5rem; }
@@ -239,6 +240,28 @@
   .moves li:not(:has(input:checked)) :is(.desc, .amount) { color: var(--muted); font-weight: 400; }
   .csv-confirm { position: sticky; bottom: -2rem; margin-bottom: -2rem; padding-block: 0.75rem calc(1rem + env(safe-area-inset-bottom)); background: var(--surface); }
   .csv-confirm .primary { width: 100%; }
+  .budget-line { margin-top: 0.25rem; font-weight: 600; }
+  .over { color: var(--error); }
+  .meters .limit { grid-column: 2 / -1; }
+  .meters .note { grid-column: 1 / -1; text-align: start; color: var(--muted); font-size: 0.875rem; }
+  .meters .over .note { color: var(--error); font-weight: 600; }
+  .meters .over .bar { background: color-mix(in srgb, var(--error) 16%, var(--surface)); }
+  .meters .over .bar span { background: var(--error); }
+  #summary .secondary { margin-top: 0.9rem; }
+  .months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 0.75rem; }
+  .months button {
+    display: grid; grid-template-rows: auto 7rem auto; gap: 0.3rem; justify-items: center;
+    padding: 0.25rem 0; border: 0; border-radius: 8px; background: none; color: var(--muted);
+    font-size: 0.75rem; font-variant-numeric: tabular-nums;
+  }
+  .months .column { display: flex; align-items: end; justify-content: center; width: 100%; border-bottom: 1px solid var(--control); }
+  .months .column span { width: 24px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+  .months button[aria-pressed="true"] { color: var(--text); font-weight: 700; }
+  .months button[aria-pressed="true"] .column span { background: var(--accent); }
+  #compare-text { margin-top: 0.75rem; }
+  #debts { display: grid; gap: 0.25rem; margin-top: 0.5rem; font-weight: 600; }
+  .dialog-section { margin-top: 1.75rem; display: grid; gap: 0.5rem; }
+  .dialog-section[hidden] { display: none; }
   .empty-summary { color: var(--muted); }
   .visually-hidden {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
@@ -298,6 +321,7 @@
     </div>
     <p class="total" id="total"></p>
     <p class="muted" id="today"></p>
+    <p class="budget-line" id="budget-line" hidden></p>
     <div class="filter-bar">
       <button class="secondary" type="button" id="filter-button" aria-haspopup="dialog">Filtra</button>
       <p id="filter-text" hidden></p>
@@ -330,14 +354,31 @@
 
   <section id="summary" aria-label="Riepilogo">
     <p class="empty-summary" id="empty-summary">Qui vedrai quanto spendi per categoria.</p>
+    <div id="budget" hidden>
+      <h2>Budget mensile</h2>
+      <p class="muted" id="budget-empty">Imposta un limite di spesa per vedere quanto vi resta ogni mese.</p>
+      <dl class="meters" id="budget-rows"></dl>
+      <button class="secondary" type="button" id="budget-open" aria-haspopup="dialog"></button>
+    </div>
     <div id="by-category">
       <h2>Per categoria</h2>
       <dl class="meters" id="categories"></dl>
     </div>
+    <div id="compare" hidden>
+      <h2>Confronto tra mesi (€)</h2>
+      <div class="months" id="months" role="group" aria-label="Spese degli ultimi 6 mesi"></div>
+      <p id="compare-text"></p>
+      <p class="muted" id="compare-detail"></p>
+    </div>
     <div id="by-person" hidden>
       <h2>Per persona</h2>
       <dl class="meters" id="people"></dl>
-      <p class="muted balance" id="balance"></p>
+    </div>
+    <div id="balance" hidden>
+      <h2>Conto tra voi</h2>
+      <div id="debts"></div>
+      <p class="muted" id="balance-note"></p>
+      <button class="secondary" type="button" id="settle-open" aria-haspopup="dialog">Rimborsi</button>
     </div>
     <div id="recurring" hidden>
       <h2>Spese ricorrenti</h2>
@@ -454,6 +495,51 @@
   <p class="dialog-status" role="status"></p>
 </dialog>
 
+<dialog id="budget-dialog" aria-labelledby="budget-title">
+  <div class="dialog-head">
+    <h2 id="budget-title">Budget mensile</h2>
+    <button class="icon" type="button" data-close aria-label="Chiudi"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg></button>
+  </div>
+  <form id="budget-form" novalidate>
+    <p class="muted">Vale per ogni mese. Lascia vuoti i campi che non ti servono.</p>
+    <div id="budget-fields" style="display: contents"></div>
+    <button class="primary" type="submit">Salva budget</button>
+  </form>
+  <p class="dialog-status" role="status"></p>
+</dialog>
+
+<dialog id="settle-dialog" aria-labelledby="settle-title">
+  <div class="dialog-head">
+    <h2 id="settle-title">Rimborsi</h2>
+    <button class="icon" type="button" data-close aria-label="Chiudi"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg></button>
+  </div>
+  <form id="settle-form" novalidate>
+    <p class="muted">Registra qui i soldi che vi siete già restituiti: il conto si aggiorna. Non contano come spese.</p>
+    <div class="pair">
+      <div class="field"><label for="settle-from">Chi ha dato i soldi</label><select id="settle-from"></select></div>
+      <div class="field"><label for="settle-to">A chi</label><select id="settle-to"></select></div>
+    </div>
+    <div class="pair">
+      <div class="field"><label for="settle-amount">Importo (€)</label><input id="settle-amount" type="text" inputmode="decimal" autocomplete="off" aria-describedby="settle-error"></div>
+      <div class="field"><label for="settle-date">Data</label><input id="settle-date" type="date" aria-describedby="settle-error"></div>
+    </div>
+    <span class="error" id="settle-error" role="alert"></span>
+    <button class="primary" type="submit">Registra rimborso</button>
+  </form>
+  <div class="dialog-section" id="settled" hidden>
+    <h3>Rimborsi registrati</h3>
+    <ul class="members" id="settled-list"></ul>
+  </div>
+  <div class="dialog-section">
+    <div class="field">
+      <label for="settle-since">Conta spese e rimborsi dal</label>
+      <input id="settle-since" type="date" aria-describedby="since-help">
+      <span class="muted" id="since-help">Se eravate già in pari, scegli da quale giorno ripartire. Vuoto: da sempre.</span>
+    </div>
+  </div>
+  <p class="dialog-status" role="status"></p>
+</dialog>
+
 <dialog id="csv-dialog" aria-labelledby="csv-title">
   <div class="dialog-head">
     <h2 id="csv-title">Importa movimenti</h2>
@@ -549,6 +635,15 @@
   // "last" è l'ultimo mese (AAAA-MM) già inserito: le spese eliminate a mano non vengono ricreate.
   let recurring = load(RECURRING_KEY);
   let canRepeat = true;
+  const SETTLEMENTS_KEY = 'spese-rimborsi';
+  const SETTINGS_KEY = 'spese-impostazioni';
+  // Rimborsi tra persone: { id, cents, from, to, date }. Non sono spese e non entrano nei totali.
+  let settlements = load(SETTLEMENTS_KEY);
+  // { budget, budgets: { categoria: centesimi }, since: primo giorno da contare nel conto tra persone }
+  let settings = load(SETTINGS_KEY)[0] ?? {};
+  // 'ok', 'wait' (in caricamento) oppure 'off' (le regole del database non sono aggiornate).
+  let settleState = 'ok';
+  let settingsState = 'ok';
   // Quando l'utente ha effettuato l'accesso contiene le operazioni sul database; altrimenti si usa localStorage.
   let cloud = null;
   // Persone dell'elenco, [{ id, name, me, owner, past }]; vuoto se non è mai stato condiviso.
@@ -603,6 +698,48 @@
   function updateExpense(expense) {
     if (!cloud) return commit(expenses.map(e => e.id === expense.id ? expense : e));
     cloud.add(expense); // stesso id: sostituisce la spesa esistente
+    return true;
+  }
+
+  function saveLocal(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch {
+      showToast('Impossibile salvare: la memoria del browser è piena o disattivata.');
+      return false;
+    }
+  }
+
+  function changeSettlements(next) {
+    if (!saveLocal(SETTLEMENTS_KEY, next)) return false;
+    settlements = next;
+    render();
+    return true;
+  }
+
+  function addSettlement(x) {
+    if (!cloud) return changeSettlements([...settlements, x]);
+    cloud.addSettlement(x);
+    return true;
+  }
+
+  function deleteSettlement(x) {
+    if (!cloud) return changeSettlements(settlements.filter(other => other.id !== x.id));
+    cloud.removeSettlement(x);
+    return true;
+  }
+
+  // Cambia solo le voci indicate; undefined le elimina.
+  function saveSettings(patch) {
+    if (cloud) {
+      cloud.saveSettings(patch);
+      return true;
+    }
+    const next = { ...settings, ...patch };
+    if (!saveLocal(SETTINGS_KEY, [next])) return false;
+    settings = next;
+    render();
     return true;
   }
 
@@ -720,7 +857,10 @@
     $('empty-summary').hidden = visible.length > 0 || recurring.some(matches);
     $('empty-summary').textContent = isFiltered() ? 'Nessuna spesa corrisponde ai filtri in questo periodo.' : 'Qui vedrai quanto spendi per categoria.';
     renderCategories(visible);
+    renderBudget();
+    renderMonths();
     renderPeople(visible);
+    renderBalance();
     renderRecurring();
 
     const byDay = new Map();
@@ -837,19 +977,154 @@
     if (others) rows.push(breakdownRow('Altri', others, all));
     $('people').replaceChildren(...rows);
 
-    const active = list.filter(p => !p.past);
-    $('balance').hidden = active.length < 2 || filters.people.size > 0; // con solo alcune persone il conto non ha senso
-    const debts = settle(active);
-    $('balance').textContent = !debts.length ? 'Avete speso la stessa cifra.'
-      : active.length === 2 ? `Per dividere a metà, ${debts[0]}.`
-      : `Per dividere in parti uguali: ${debts.join('; ')}.`;
+  }
+
+  // Il conto non dipende dal mese né dai filtri: un debito resta finché non viene rimborsato.
+  function currentDebts() {
+    const active = activePeople();
+    const counted = x => !settings.since || x.date >= settings.since;
+    const paid = new Map(active.map(p => [p.id, 0]));
+    const move = (id, cents) => paid.set(id, paid.get(id) + cents);
+    for (const e of expenses.filter(counted)) {
+      const id = payerOf(e)?.id;
+      if (paid.has(id)) move(id, e.cents);
+    }
+    for (const x of settlements.filter(counted)) {
+      if (!paid.has(x.from) || !paid.has(x.to)) continue; // riguarda chi non ha più accesso
+      move(x.from, x.cents);
+      move(x.to, -x.cents);
+    }
+    return settle(active.map(p => ({ ...p, paid: paid.get(p.id) })));
+  }
+
+  const nameOf = id => people().find(p => p.id === id)?.name ?? 'Altri';
+  const fullDate = date => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(date + 'T12:00'));
+
+  function renderBalance() {
+    $('balance').hidden = activePeople().length < 2 || settleState === 'wait' || settingsState === 'wait';
+    if ($('balance').hidden) return;
+    const debts = currentDebts();
+    $('debts').replaceChildren(...(debts.length
+      ? debts.map(d => el('p', '', `${nameOf(d.from)} deve ${money(d.cents)} a ${nameOf(d.to)}`))
+      : [el('p', '', 'Siete in pari.')]));
+    $('balance-note').textContent = `Dividendo in parti uguali tutte le spese${settings.since ? ` dal ${fullDate(settings.since)}` : ', di tutti i mesi'}`
+      + (settlements.length ? ', rimborsi compresi.' : '.');
+    $('settle-open').hidden = settleState === 'off' || settingsState === 'off';
+    $('settled').hidden = !settlements.length;
+    $('settled-list').replaceChildren(...settlements
+      .toSorted((a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : -1))
+      .map(x => {
+        const li = el('li');
+        const text = `${nameOf(x.from)} a ${nameOf(x.to)}: ${money(x.cents)}`;
+        const info = el('span', '', text);
+        info.append(' ', el('span', 'cat', fullDate(x.date)));
+        const button = el('button', 'link danger', 'Elimina');
+        button.type = 'button';
+        button.setAttribute('aria-label', `Elimina il rimborso ${text}, ${fullDate(x.date)}`);
+        button.addEventListener('click', () => {
+          if (confirm(`Vuoi eliminare questo rimborso? ${text}.`) && deleteSettlement(x)) showToast('Rimborso eliminato.');
+        });
+        li.append(info, button);
+        return li;
+      }));
+  }
+
+  const limit = value => Number.isInteger(value) && value > 0 ? value : 0;
+
+  function renderBudget() {
+    const total = limit(settings.budget);
+    const limits = Object.keys(CATEGORIES).map(name => [name, limit(settings.budgets?.[name])]).filter(([, cents]) => cents);
+    // Il budget riguarda tutte le spese di un mese: con i filtri o su più mesi il confronto non avrebbe senso.
+    const usable = settingsState === 'ok' && period !== 'all' && !isFiltered();
+    $('budget').hidden = !usable;
+    $('budget-line').hidden = !usable || !total;
+    if (!usable) return;
+    const month = expenses.filter(e => monthOf(e) === period);
+    const left = total - sum(month);
+    $('budget-line').textContent = left < 0 ? `Budget superato di ${money(-left)}` : `Restano ${money(left)} su ${money(total)}`;
+    $('budget-line').classList.toggle('over', left < 0);
+    $('budget-empty').hidden = Boolean(total || limits.length);
+    $('budget-open').textContent = total || limits.length ? 'Modifica budget' : 'Imposta budget';
+    $('budget-rows').replaceChildren(...[
+      ...(total ? [budgetRow('Totale', sum(month), total)] : []),
+      ...limits.map(([name, cents]) => budgetRow(name, sum(month.filter(e => e.category === name)), cents)),
+    ]);
+  }
+
+  function budgetRow(name, spent, max) {
+    const row = el('div', spent > max ? 'over' : '');
+    const bar = el('dd', 'bar');
+    bar.setAttribute('aria-hidden', 'true');
+    if (spent) {
+      bar.append(el('span'));
+      bar.firstChild.style.width = `${Math.min(spent / max, 1) * 100}%`;
+    }
+    row.append(el('dt', '', name), el('dd', 'limit', `${money(spent)} di ${money(max)}`), bar,
+      el('dd', 'note', spent > max ? `Superato di ${money(spent - max)}` : `Restano ${money(max - spent)}`));
+    return row;
+  }
+
+  const roundEuro = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
+  const monthName = (month, style = 'long') => new Intl.DateTimeFormat('it-IT', { month: style }).format(new Date(month + '-01T12:00'));
+
+  function renderMonths() {
+    const today = isoToday();
+    const current = today.slice(0, -3);
+    const last = period === 'all' ? current : period;
+    const months = Array.from({ length: 6 }, (_, i) => shiftMonth(last, i - 5));
+    const matching = expenses.filter(matches);
+    const totals = months.map(m => sum(matching.filter(e => monthOf(e) === m)));
+    $('compare').hidden = totals.filter(Boolean).length < 2;
+    if ($('compare').hidden) return;
+    const max = Math.max(...totals);
+    $('months').replaceChildren(...months.map((m, i) => {
+      const button = el('button');
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(m === period));
+      button.setAttribute('aria-label', `${monthFormat.format(new Date(m + '-01T12:00'))}: ${money(totals[i])}`);
+      const column = el('span', 'column');
+      if (totals[i]) {
+        column.append(el('span'));
+        column.firstChild.style.height = `max(2px, ${totals[i] / max * 100}%)`;
+      }
+      button.append(el('span', '', roundEuro.format(totals[i] / 100)), column, el('span', '', monthName(m, 'short')));
+      button.addEventListener('click', () => {
+        period = m;
+        render();
+        $('months').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+      });
+      return button;
+    }));
+
+    // Il mese in corso si confronta con gli stessi giorni del mese prima, altrimenti sembrerebbe sempre più basso.
+    const previous = shiftMonth(last, -1);
+    const running = last === current;
+    const day = today.slice(-2);
+    const inMonth = m => matching.filter(e => monthOf(e) === m && (!running || e.date.slice(-2) <= day));
+    const now = inMonth(last), before = inMonth(previous);
+    const [spent, base] = [sum(now), sum(before)];
+    const partial = running && Number(day) < Number(dateIn(previous, 31).slice(-2)); // a fine mese si confronta il mese intero
+    const reference = partial ? `ai primi ${Number(day)} giorni di ${monthName(previous)}` : `a ${monthName(previous)}`;
+    const difference = spent - base;
+    $('compare-text').textContent = !base ? `Nessuna spesa a ${monthName(previous)}${partial ? ' in questi giorni' : ''} con cui fare il confronto.`
+      : !difference ? `A ${monthName(last)} la stessa cifra rispetto ${reference}.`
+      : `A ${monthName(last)} ${money(Math.abs(difference))} in ${difference > 0 ? 'più' : 'meno'} rispetto ${reference}`
+        + ` (${difference > 0 ? '+' : '−'}${percent.format(Math.abs(difference) / base)}).`;
+    const changes = Object.keys(CATEGORIES)
+      .map(name => ({ name, cents: sum(now.filter(e => e.category === name)) - sum(before.filter(e => e.category === name)) }))
+      .sort((a, b) => b.cents - a.cents);
+    const up = changes[0], down = changes.at(-1);
+    $('compare-detail').textContent = !base ? '' : [
+      up.cents > 0 && `Aumenta di più: ${up.name} (+${money(up.cents)}).`,
+      down.cents < 0 && `Cala di più: ${down.name} (−${money(-down.cents)}).`,
+    ].filter(Boolean).join(' ');
   }
 
   // Pareggia i conti con pochi passaggi: chi deve di più paga chi deve ricevere di più.
   // I saldi sono moltiplicati per il numero di persone, così restano numeri interi.
   function settle(list) {
     const total = sum(list.map(p => ({ cents: p.paid })));
-    const balances = list.map(p => ({ name: p.name, value: p.paid * list.length - total }));
+    const balances = list.map(p => ({ id: p.id, value: p.paid * list.length - total }));
     const debts = [];
     for (;;) {
       balances.sort((a, b) => a.value - b.value);
@@ -857,7 +1132,7 @@
       const amount = Math.min(-debtor?.value, creditor?.value);
       const cents = Math.floor(amount / list.length);
       if (!(cents >= 1)) return debts;
-      debts.push(`${debtor.name} deve ${money(cents)} a ${creditor.name}`);
+      debts.push({ from: debtor.id, to: creditor.id, cents });
       debtor.value += amount;
       creditor.value -= amount;
     }
@@ -946,6 +1221,94 @@
     button.addEventListener('click', () => button.closest('dialog').close());
   }
   $('form-dialog').addEventListener('close', () => stopEdit());
+
+  const euroText = cents => (cents / 100).toFixed(2).replace('.', ',');
+  const notReady = () => $('submit').disabled && (showToast('Le spese non sono ancora caricate. Riprova tra poco.'), true);
+
+  // Campi del budget: il totale e una voce per categoria.
+  const budgetInputs = ['', ...Object.keys(CATEGORIES)].map((name, i) => {
+    const field = el('div', 'field');
+    const label = el('label', '', name || 'Totale del mese (€)');
+    const input = el('input');
+    const error = el('span', 'error');
+    input.id = label.htmlFor = `budget-${i}`;
+    error.id = `budget-${i}-error`;
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.autocomplete = 'off';
+    input.setAttribute('aria-describedby', error.id);
+    const check = () => {
+      const bad = Boolean(input.value.trim()) && parseCents(input.value) === null;
+      input.setAttribute('aria-invalid', String(bad));
+      error.textContent = bad ? 'Inserisci un importo maggiore di zero, oppure lascia vuoto.' : '';
+      return !bad;
+    };
+    input.addEventListener('change', check);
+    field.append(label, input, error);
+    $('budget-fields').append(field);
+    return { name, input, check };
+  });
+
+  $('budget-open').addEventListener('click', () => {
+    if (notReady()) return;
+    for (const { name, input, check } of budgetInputs) {
+      const cents = limit(name ? settings.budgets?.[name] : settings.budget);
+      input.value = cents ? euroText(cents) : '';
+      check();
+    }
+    $('budget-dialog').showModal();
+  });
+  $('budget-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const invalid = budgetInputs.filter(x => !x.check());
+    if (invalid.length) return invalid[0].input.focus();
+    const values = budgetInputs.map(x => [x.name, parseCents(x.input.value)]).filter(([, cents]) => cents);
+    const { '': budget, ...budgets } = Object.fromEntries(values);
+    if (!saveSettings({ budget, budgets })) return;
+    $('budget-dialog').close();
+    showToast('Budget salvato.');
+  });
+
+  $('settle-open').addEventListener('click', () => {
+    if (notReady()) return;
+    const [debt] = currentDebts();
+    const active = activePeople();
+    for (const id of ['settle-from', 'settle-to']) $(id).replaceChildren(...active.map(p => new Option(p.name, p.id)));
+    $('settle-from').value = debt?.from ?? active[0].id;
+    $('settle-to').value = debt?.to ?? active[1].id;
+    $('settle-amount').value = debt ? euroText(debt.cents) : '';
+    $('settle-date').value = isoToday();
+    $('settle-since').value = settings.since ?? '';
+    $('settle-error').textContent = '';
+    $('settle-dialog').showModal();
+  });
+  // Con due persone, cambiarne una sposta l'altra.
+  for (const [id, other] of [['settle-from', 'settle-to'], ['settle-to', 'settle-from']]) {
+    $(id).addEventListener('change', () => {
+      if ($(id).value === $(other).value) $(other).value = [...$(other).options].find(o => o.value !== $(id).value).value;
+    });
+  }
+  $('settle-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const cents = parseCents($('settle-amount').value);
+    const date = $('settle-date').value;
+    const error = !cents ? checks.amount('') : checks.date(date)
+      || (settings.since && date < settings.since ? `Il conto parte dal ${fullDate(settings.since)}: scegli una data da quel giorno in poi.` : '');
+    $('settle-error').textContent = error;
+    if (error) return $(cents ? 'settle-date' : 'settle-amount').focus();
+    const x = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2),
+      cents, from: $('settle-from').value, to: $('settle-to').value, date,
+    };
+    if (!addSettlement(x)) return;
+    $('settle-dialog').close();
+    showToast('Rimborso registrato.', () => deleteSettlement(x));
+  });
+  $('settle-since').addEventListener('change', () => {
+    const since = $('settle-since').value;
+    if (since && since < '2000') return; // l'anno non è ancora stato scritto per intero
+    if (saveSettings({ since: since || undefined })) showToast(since ? `Il conto ora parte dal ${fullDate(since)}.` : 'Il conto ora considera tutte le spese.');
+  });
   for (const button of document.querySelectorAll('.tabs button')) {
     button.addEventListener('click', () => {
       document.querySelector('main').dataset.view = button.dataset.view;
@@ -1562,9 +1925,11 @@
 
   // Mantiene allineate più schede aperte.
   window.addEventListener('storage', e => {
-    if (!cloud && (e.key === KEY || e.key === RECURRING_KEY || e.key === null)) {
+    if (!cloud && [KEY, RECURRING_KEY, SETTLEMENTS_KEY, SETTINGS_KEY, null].includes(e.key)) {
       expenses = load();
       recurring = load(RECURRING_KEY);
+      settlements = load(SETTLEMENTS_KEY);
+      settings = load(SETTINGS_KEY)[0] ?? {};
       render();
     }
   });
@@ -1677,7 +2042,10 @@
       if (!user) {
         expenses = load();
         recurring = load(RECURRING_KEY);
+        settlements = load(SETTLEMENTS_KEY);
+        settings = load(SETTINGS_KEY)[0] ?? {};
         canRepeat = true;
+        settleState = settingsState = 'ok';
         insertDue();
         setAccount('local', LOCAL_TEXT);
         render();
@@ -1706,10 +2074,13 @@
       ownerProfile = {};
       expenses = [];
       recurring = [];
+      settlements = [];
+      settings = {};
+      settleState = settingsState = 'wait';
       status = '';
       clearFilters();
       stopEdit(); // una modifica in corso non deve finire in un altro elenco
-      $('csv-dialog').close();
+      for (const id of ['csv-dialog', 'budget-dialog', 'settle-dialog']) $(id).close();
       $('import').hidden = true;
       render();
       $('empty').hidden = true;
@@ -1721,6 +2092,8 @@
       if (uid === user.uid) ownerProfile = profile;
       const col = items = collection(db, 'users', uid, 'expenses');
       const ruleCol = rules = collection(db, 'users', uid, 'recurring');
+      const settlementCol = collection(db, 'users', uid, 'settlements');
+      const settingsDoc = doc(db, 'users', uid, 'settings', 'main');
       const inserting = new Set();
       // Firestore accetta 500 scritture per gruppo, ma negli elenchi altrui le regole leggono
       // il profilo del proprietario e le letture ammesse per gruppo sono 20.
@@ -1737,6 +2110,11 @@
       cloud = {
         add: e => setDoc(doc(col, e.id), toDoc(e)).catch(syncFailed),
         remove: e => deleteDoc(doc(col, e.id)).catch(syncFailed),
+        addSettlement: ({ id, cents, from, to, date }) => setDoc(doc(settlementCol, id), { cents, from, to, date }).catch(syncFailed),
+        removeSettlement: x => deleteDoc(doc(settlementCol, x.id)).catch(syncFailed),
+        saveSettings: patch => setDoc(settingsDoc,
+          Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, value ?? deleteField()])),
+          { mergeFields: Object.keys(patch) }).catch(syncFailed),
         addMany: list => inBatches(list, (batch, e) => batch.set(doc(col, e.id), toDoc(e))),
         removeMany: list => inBatches(list, (batch, e) => batch.delete(doc(col, e.id))),
         addRecurring: (rule, e) => writeBatch(db)
@@ -1798,6 +2176,27 @@
         recurring = [];
         render();
       });
+      // Senza le regole aggiornate budget e rimborsi non sono disponibili; il resto funziona.
+      const stopSettlements = onSnapshot(settlementCol, snapshot => {
+        settlements = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        settleState = 'ok';
+        render();
+      }, error => {
+        console.error(error);
+        settlements = [];
+        settleState = 'off';
+        render();
+      });
+      const stopSettings = onSnapshot(settingsDoc, snapshot => {
+        settings = snapshot.data() ?? {};
+        settingsState = 'ok';
+        render();
+      }, error => {
+        console.error(error);
+        settings = {};
+        settingsState = 'off';
+        render();
+      });
       const stopOwner = uid === user.uid ? () => {} : onSnapshot(profileOf(uid), snapshot => {
         ownerProfile = snapshot.data() ?? {};
         render();
@@ -1806,9 +2205,16 @@
         // Il proprietario ha tolto l'accesso: l'elenco già aperto va chiuso subito.
         stopItems();
         stopRules();
+        stopSettlements();
+        stopSettings();
+        settlements = [];
+        settings = {};
+        settleState = settingsState = 'off';
+        ownerProfile = {};
+        for (const id of ['csv-dialog', 'budget-dialog', 'settle-dialog']) $(id).close();
         readFailed(error);
       });
-      stopList = () => { stopItems(); stopRules(); stopOwner(); };
+      stopList = () => { stopItems(); stopRules(); stopSettlements(); stopSettings(); stopOwner(); };
     }
 
     function renderSharing() {
