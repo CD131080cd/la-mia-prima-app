@@ -301,7 +301,8 @@ const firebaseConfig={apiKey:'AIzaSyA_FS6oLd46_a2JnNdMR9toNRRfJSyubFI',authDomai
 const ricorda=v=>{try{v?localStorage.setItem('svf-nuvola','1'):localStorage.removeItem('svf-nuvola')}catch{}};
 try{
  const [{initializeApp},A,F]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(SDK+f)));
- const app=initializeApp(firebaseConfig),auth=A.getAuth(app);
+ // Il nome tiene accesso e copia locale separati da quelli dell'app delle spese, che sta sullo stesso indirizzo.
+ const app=initializeApp(firebaseConfig,'svuotafrigo'),auth=A.getAuth(app);
  const db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
  let ferma=[],turno=0;
  const errore=e=>{console.error(e);S.toast(e.code==='permission-denied'?'Il database ha rifiutato la modifica.':'Non salvato online. Riprova tra poco.')};
