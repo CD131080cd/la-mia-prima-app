@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<title>Svuotafrigo e diario</title>
+<meta name="description" content="Piccole ricette con quello che hai in casa e diario delle calorie.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffd65c" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#2a1530" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Svuotafrigo">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Gabarito:wght@600;800&family=Figtree:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd65c,#2a1530);--ink:light-dark(#2d1233,#fff3d6);--box:light-dark(#fff,#3b2142);--in:light-dark(#eef7f8,#22102a);--line:light-dark(#c9dadd,#64486c);--soft:light-dark(#634a68,#d3bdd6);--red:light-dark(#cf2c1b,#ff7a66);--onred:light-dark(#fff,#2d1233);--or:light-dark(#ffb12b,#c98412);--gr:light-dark(#a9d8dc,#2f7078);--ok:light-dark(#246b3a,#8fdca5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:24px 16px 48px;display:grid;gap:28px}
+h1,h2,h3{font-family:Gabarito,system-ui,sans-serif;line-height:1.08;margin:0;font-weight:800}
+h1{font-size:clamp(32px,6vw,48px)}h2{font-size:30px}h3{font-size:23px}
+p{margin:0}.soft{color:var(--soft)}small,.small{font-size:14px}
+button,input,select{font:inherit;color:inherit;min-height:44px;border-radius:12px}
+input,select{background:var(--box);border:2px solid var(--line);padding:8px 12px;width:100%}
+button{cursor:pointer;border:2px solid var(--ink);background:none;padding:8px 16px;font-weight:700}
+button.main{background:var(--red);border-color:var(--red);color:var(--onred)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+section{display:grid;gap:16px;align-content:start}
+form.add{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) auto}
+form.add .row{grid-column:1/-1}
+.frigo{background:var(--box);border-radius:28px;padding:14px;box-shadow:0 10px 0 light-dark(#e0ae22,#180a1d)}
+.dentro{background:var(--in);border-radius:18px;padding:0 14px 14px;overflow:hidden}
+.rip{padding-top:14px;border-bottom:8px solid var(--line);margin:0 -14px;padding-inline:14px}
+.rip:last-child{border:0}
+.rip h3{font-size:17px;font-weight:600}
+.cose{display:flex;flex-wrap:wrap;gap:12px 10px;align-items:end;min-height:62px;padding-top:12px}
+.cosa{border:0;border-radius:6px 6px 12px 12px;padding:16px 10px 8px;background:var(--gr);position:relative;text-align:left;line-height:1.2;max-width:100%;overflow-wrap:anywhere;font-weight:700}
+.cosa::before{content:"";position:absolute;inset:0 -3px auto;height:9px;border-radius:5px;background:color-mix(in srgb,var(--ink) 75%,transparent)}
+.cosa small{display:block;font-weight:400}
+.r0 .cosa{background:var(--or)}
+.vuoto{align-self:center;padding-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border-width:1.5px;padding:6px 12px;font-weight:600}
+.tab button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pass{display:flex;align-items:center;gap:4px;font-weight:700}.pass button{width:44px;padding:0}
+.claude{background:var(--ink);color:var(--bg);border-radius:20px;padding:18px;display:grid;gap:12px}
+.claude button{border-color:var(--bg)}
+.lista{display:grid;gap:12px}
+.ric{background:var(--box);border-radius:20px}
+.ric summary{padding:18px;cursor:pointer;list-style:none;display:grid;gap:5px;border-radius:20px}
+.ric summary::-webkit-details-marker{display:none}
+.ric summary>div{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.ric summary span{white-space:nowrap;font-weight:700}
+.usa{color:var(--ok);font-weight:600}.manca{color:var(--red);font-weight:600}
+.corpo{padding:0 18px 18px;display:grid;gap:14px}
+.ing{list-style:none;margin:0;padding:0}.ing li{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid var(--line)}
+.ing b{text-align:right}
+ol{margin:0;padding-left:22px;display:grid;gap:8px;max-width:65ch}
+dialog{border:0;border-radius:22px;background:var(--box);color:var(--ink);padding:22px;width:min(430px,calc(100% - 32px))}
+dialog::backdrop{background:#1a0820aa}dialog form{display:grid;gap:14px}label{display:grid;gap:5px;font-weight:600}
+label.chk{display:flex;align-items:center;gap:12px;min-height:44px}.chk input{width:22px;min-height:22px;accent-color:var(--red)}
+#toast{position:fixed;inset:auto 16px calc(16px + env(safe-area-inset-bottom));margin:auto;width:fit-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 16px;display:flex;gap:12px;align-items:center;z-index:9}
+#toast button{border-color:var(--bg)}
+nav{max-width:1240px;margin:auto;padding:16px 16px 0;display:flex;gap:8px}
+nav a{flex:0 1 180px;text-align:center;padding:10px 14px;min-height:46px;border-radius:14px;border:2px solid var(--ink);color:inherit;text-decoration:none;font:600 18px Gabarito,system-ui,sans-serif}
+nav a[aria-current]{background:var(--ink);color:var(--bg)}
+.conto{background:var(--ink);color:var(--bg);border-radius:28px;padding:22px;display:grid;gap:14px}
+.conto strong{font:800 clamp(56px,15vw,88px)/.95 Gabarito,system-ui,sans-serif;display:block}
+.resta{height:26px;border-radius:13px;background:color-mix(in srgb,var(--bg) 25%,transparent);overflow:hidden}.resta i{display:block;height:100%;background:var(--bg);border-radius:13px;transition:width .3s}
+.conto button{border-color:var(--bg)}.conto input{width:120px;color:var(--ink);background:var(--bg);border-color:var(--bg)}
+.bianco{background:var(--box);border-radius:22px;padding:18px;display:grid;gap:14px}
+.due{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,3fr) minmax(0,5fr);gap:10px;align-items:end}
+.voce{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:4px 0}
+.voce button{border:0;padding:6px 0;text-align:left;font-weight:400;overflow-wrap:anywhere}.voce .x{width:44px;text-align:center;font-size:20px}
+.sett{display:grid;grid-template-columns:92px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:15px}.sett b{text-align:right}
+.sett div{height:20px;border-radius:6px;background:var(--in);overflow:hidden}.sett i{display:block;height:100%;background:var(--or)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.conto-g{max-width:1240px;margin:auto;padding:0 16px 32px;display:grid;gap:10px}
+footer{grid-column:1/-1;display:grid;gap:6px;max-width:75ch}
+@media(min-width:900px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:36px;padding-top:40px}}
+</style></head><body>
+<nav aria-label="Sezioni"><a href="#cucina" id="nc">In cucina</a><a href="#diario" id="nd">Diario</a></nav>
+<main id="cucina">
+<section>
+<h1>Cosa c’è in casa?</h1>
+<form class="add" id="add">
+<input id="nome" aria-label="Cosa hai in casa" placeholder="pane raffermo, 3 uova, riso cotto" autocomplete="off" enterkeyhint="done">
+<button class="main" id="metti" disabled>Aggiungi</button>
+</form>
+<p id="stato" class="small" role="status">Apro la dispensa…</p>
+<div class="frigo"><div class="dentro" id="frigo"></div></div>
+<div><p class="small" style="margin-bottom:8px">Aggiungi con un tocco</p><div class="chips" id="chips"></div></div>
+</section>
+<section>
+<div class="row" style="justify-content:space-between"><h2>Cosa cucinare</h2><div class="pass"><button id="meno" aria-label="Una persona in meno">−</button><span id="pers"></span><button id="piu" aria-label="Una persona in più">+</button></div></div>
+<label class="small">Cose da evitare (allergie, gusti)<input id="evita" placeholder="per esempio: glutine, funghi" autocomplete="off"></label>
+<div class="row tab"><button id="tp" aria-pressed="true">Proposte</button><button id="ts" aria-pressed="false">Salvate</button></div>
+<div class="lista" id="lista"></div>
+<div class="claude"><h3>Vuoi altre idee?</h3><p class="small">Copia la richiesta con quello che hai in casa e incollala nell’assistente che usi, come Claude o ChatGPT.</p><div><button id="copia">Copia la richiesta</button></div></div>
+</section>
+<footer class="small"><p>Do per scontati olio, sale, pepe, zucchero, farina e aceto. Le calorie delle ricette sono stime a porzione.</p><p>Gli avanzi cotti stanno in frigo, chiusi, 2 o 3 giorni al massimo; il riso è meglio usarlo entro il giorno dopo. Riscalda tutto finché è bollente al centro. Se odore o aspetto non convincono, o c’è muffa su un cibo morbido, non assaggiare. In caso di allergie controlla sempre le etichette.</p></footer>
+</main>
+<main id="diario" hidden>
+<section>
+<div class="row" style="justify-content:space-between"><h1 id="dg">Oggi</h1><div class="row"><button id="ieri" aria-label="Giorno prima">‹</button><button id="domani" aria-label="Giorno dopo">›</button></div></div>
+<div class="conto"><div id="conto" role="status"></div><div class="resta" id="barra"><i></i></div>
+<form class="row" id="flim"><label for="lim">Massimo al giorno, in kcal</label><input id="lim" type="number" inputmode="numeric" min="800" max="6000" step="10" required><button>Imposta</button></form><p class="small" id="nlim" hidden>Sotto le 1.200 kcal al giorno è bene farsi seguire da un medico o da un dietista.</p></div>
+<form class="bianco" id="fdia"><h3 id="dtit">Cosa hai mangiato?</h3>
+<input id="dcibo" aria-label="Cosa hai mangiato" placeholder="pasta al pomodoro, una mela" autocomplete="off" maxlength="120">
+<div class="chips" id="sugg"></div>
+<div class="due"><label>Grammi<input id="dgr" type="number" inputmode="numeric" min="1" max="3000"></label><label>Kcal<input id="dkc" type="number" inputmode="numeric" min="0" max="5000"></label><label>Pasto<select id="dpa"><option>Colazione</option><option>Pranzo</option><option>Cena</option><option>Spuntino</option></select></label></div>
+<p class="small soft" id="dnota" role="status"></p>
+<div class="row"><button class="main" id="dok" disabled>Segna</button><button type="button" id="dann" hidden>Annulla modifica</button></div></form>
+</section>
+<section>
+<div class="bianco"><h2 id="dlt">Mangiato oggi</h2><div id="dlista"></div></div>
+<div class="bianco"><h2>Ultimi sette giorni</h2><div id="sette" style="display:grid;gap:8px"></div><p class="small soft" id="media"></p></div>
+<p class="small" id="dstato"></p>
+<p class="small">Le calorie sono valori medi indicativi: se c’è l’etichetta, copia quelle. È un aiuto a tenere il conto, non un consiglio medico.</p>
+</section>
+</main>
+<aside class="conto-g">
+<p id="gstato" class="small" role="status">Apro l’app…</p><div class="row"><button id="login" hidden>Accedi con Google per salvare online</button><button id="logout" hidden>Esci</button><button id="installa" hidden>Installa l’app</button></div>
+<p class="small" id="ios" hidden>Per averla come app: in Safari tocca Condividi, poi “Aggiungi alla schermata Home”.</p></aside>
+<dialog id="dcosa" aria-label="Modifica"><form id="fcosa"><h3>Modifica</h3><label>Cosa<input id="dn" required maxlength="80"></label><label class="chk"><input type="checkbox" id="dd">Da usare per primo</label><div class="row"><button class="main">Salva</button><button type="button" id="via">È finito, toglilo</button><button type="button" class="chiudi">Annulla</button></div></form></dialog>
+<dialog id="dfatto" aria-label="Cosa è finito"><form id="ffatto"><h3>Cosa è finito?</h3><p class="soft">Quello che spunti esce dalla dispensa.</p><div id="fl"></div><label class="chk"><input type="checkbox" id="fm"><span id="fmt"></span></label><div class="row"><button class="main">Conferma</button><button type="button" class="chiudi">Annulla</button></div></form></dialog>
+<div id="toast" role="status" hidden><span></span><button hidden>Annulla</button></div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const VERD='verdur|zucchin|spinac|bietol|carot|broccol|cavol|melanzan|peperon|fagiolin|cicori|zucca|porr|finocch|funghi|asparag|carciof';
+const COTTO='cott|avanz|less|bollit|grigli|arrost|ripass|saltat|vapore';
+const K={
+pane:/\b(pane|panini?|baguette|pancarre|ciabatta|filone)\b(?!.*gratt)/,risoc:/\brisotto\b|\briso\b.*(cott|avanz|less|bollit|bianco)/,
+pastac:/\b(pasta|spaghetti|penne|rigatoni|fusilli|farfalle|linguine|maccheroni)\b.*(cott|avanz)/,
+pasta:/\b(pasta|spaghetti|penne|rigatoni|fusilli|farfalle|linguine|maccheroni)\b(?!.*(cott|avanz|sfoglia|frolla|brisee|acciugh))/,
+uova:/\buov[ao]\b/,albumi:/\balbum/,latte:/\blatte\b/,parm:/parmig|\bgrana\b|pecorino/,
+form:/formagg|mozzar|scamorz|provol|fontina|emmental|sottilett|caciocavall|asiago|gorgonz|\bbrie\b|taleggio/,
+ricotta:/ricotta/,yogurt:/yogurt/,verdc:new RegExp(`(${VERD}).*(${COTTO})`),verd:new RegExp(VERD),
+patate:/\bpatat[ae]\b/,pure:/\bpure\b/,carnec:/^(?!.*(crud|petto|cosce|macinat|patat|verdur)).*(pollo|tacchin|cappone|\bcarne\b|manzo|vitell|\bmaiale|\barrosto\b|\bbollito\b|\blesso\b)/,
+salumi:/prosciutt|salam|mortadell|speck|pancett|guancial/,pom:/pomodor|passata|pelati|\bsugo\b|\bragu\b/,
+leg:/\bceci\b|fagioli\b|lenticch|piselli|\bfave\b|borlott|cannellin|legumi/,lent:/lenticch/,cotech:/cotechin|zampon/,
+pand:/panettone|pandoro/,ban:/banan/,frutta:/frutta(?! secca)|\bmel[ae]\b|\bper[ae]\b|fragol|\bpesch[ea]\b|albicocc|prugn|susin/,
+insal:/insalat|lattug|rucola|valerian|songino|radicch/,cip:/cipoll|scalogn/,burro:/\bburro\b/,pangr:/pangratt|pane gratt/,cioc:/cioccolat/,brodo:/brodo|\bdado\b/,tonno:/\btonno\b/
+};
+// [ingrediente, dose per 2, chiave, ruolo] ruolo: 1 protagonista, 0 serve, 2 facoltativo; senza chiave = dato per scontato
+const R=[
+['Pappa al pomodoro',30,[['Pane raffermo','150 g','pane',1],['Pomodori o passata','400 g','pom',0],['Brodo','300 ml','brodo',2],['Olio','q.b.']],['Scalda la passata con un filo d’olio, sale e, se piace, uno spicchio d’aglio per 10 minuti.','Unisci il pane a pezzi e il brodo caldo, o acqua, e cuoci piano 15 minuti mescolando.','Lascia riposare 5 minuti e servi con olio a crudo.'],'Buona anche tiepida, il giorno dopo.'],
+['Panzanella con quel che c’è',15,[['Pane raffermo','200 g','pane',1],['Pomodori','250 g','pom',0],['Cipolla','0,5','cip',2],['Insalata o verdura cruda','100 g','insal',2],['Tonno','80 g','tonno',2],['Olio e aceto','q.b.']],['Bagna il pane in acqua e un goccio d’aceto, strizzalo e sbriciolalo.','Aggiungi pomodori freschi a pezzi, cipolla sottile e quello che hai.','Condisci e lascia insaporire 10 minuti.'],'Servono pomodori freschi: con la passata scegli la pappa al pomodoro.'],
+['Polpette di pane',30,[['Pane raffermo','150 g','pane',1],['Uova','1','uova',0],['Parmigiano o pecorino','40 g','parm',0],['Latte','100 ml','latte',2],['Passata per il sugo','300 g','pom',2]],['Ammolla il pane nel latte o in acqua e strizzalo bene.','Impasta con uovo, formaggio, sale e pepe; se è molle aggiungi altro pane.','Forma le polpette e rosolale in olio, oppure cuocile 15 minuti nel sugo.'],''],
+['Torta salata di pane e formaggio',45,[['Pane raffermo','180 g','pane',1],['Uova','2','uova',0],['Latte','200 ml','latte',0],['Formaggio avanzato','120 g','form',1],['Salumi','60 g','salumi',2],['Verdure','150 g','verd',2]],['Forno a 180 °C. Disponi il pane a fette in una teglia unta.','Alterna con formaggio, salumi e verdure già cotte.','Sbatti uova e latte, sala poco e versa; aspetta 10 minuti.','Cuoci 30 minuti, finché è dorata e ferma al centro.'],''],
+['Riso saltato con uova e verdure',15,[['Riso cotto freddo','300 g','risoc',1],['Uova','2','uova',0],['Verdure','200 g','verd',2],['Cipolla','0,5','cip',2]],['Salta cipolla e verdure a pezzetti in padella ben calda finché sono tenere.','Sposta tutto di lato e strapazza le uova.','Aggiungi il riso, sgranalo e saltalo a fuoco vivo 4 o 5 minuti, finché fuma.'],''],
+['Riso al salto',20,[['Risotto o riso cotto','350 g','risoc',1],['Parmigiano','30 g','parm',0],['Burro','20 g','burro',2]],['Mescola il riso con il parmigiano.','Sciogli il burro, o l’olio, e schiaccia il riso in uno strato basso.','Cuoci 7 minuti per lato senza toccarlo, girandolo con un piatto.'],''],
+['Crocchette di riso filanti',35,[['Riso cotto','300 g','risoc',1],['Uova','1','uova',0],['Formaggio a cubetti','60 g','form',1],['Pangrattato','60 g','pangr',0]],['Impasta riso, uovo e un po’ di pangrattato.','Forma le crocchette con un cubetto di formaggio al centro e passale nel pangrattato.','Un filo d’olio e in forno a 200 °C per 20 minuti, girandole a metà.'],''],
+['Frittata di pasta',20,[['Pasta avanzata','300 g','pastac',1],['Uova','3','uova',0],['Parmigiano','40 g','parm',2],['Formaggio o salumi','60 g','form',2]],['Sbatti le uova con parmigiano, sale e pepe e unisci la pasta.','Versa in padella calda unta e cuoci coperto 8 minuti a fuoco medio-basso.','Gira con un piatto e cuoci altri 5 minuti, finché è soda.'],'Va bene anche con pasta già condita.'],
+['Pasta gratinata al forno',30,[['Pasta avanzata','350 g','pastac',1],['Formaggio avanzato','120 g','form',1],['Latte','100 ml','latte',2],['Pangrattato','20 g','pangr',2]],['Forno a 200 °C. Mescola pasta, metà formaggio e un goccio di latte o acqua.','Copri con il resto del formaggio e il pangrattato.','Cuoci 20 minuti, finché bolle ai bordi.'],''],
+['Frittata svuotafrigo',20,[['Uova','4','uova',0],['Verdure','250 g','verd',1],['Formaggio','60 g','form',2],['Cipolla','0,5','cip',2]],['Cuoci cipolla e verdure crude finché sono tenere; se sono già cotte, scaldale.','Versa le uova sbattute con sale, pepe e formaggio.','Cuoci coperto 8 minuti, gira e finisci altri 3.'],''],
+['Vellutata di verdure',30,[['Verdure','500 g','verd',1],['Patate','150 g','patate',2],['Cipolla','0,5','cip',2],['Brodo','400 ml','brodo',2]],['Rosola la cipolla e aggiungi verdure e patate a pezzi.','Copri con brodo o acqua e cuoci 20 minuti.','Frulla, assaggia di sale e finisci con olio.'],'Si congela benissimo a porzioni. Con pane raffermo fai i crostini.'],
+['Pasta con crema di verdure',20,[['Pasta','160 g','pasta',0],['Verdure già cotte','250 g','verdc',1],['Parmigiano o ricotta','40 g','parm',2]],['Lessa la pasta e tieni una tazza d’acqua di cottura.','Frulla le verdure con acqua di cottura e olio.','Manteca tutto in padella 2 minuti, con il formaggio se c’è.'],''],
+['Burger di verdure e legumi',30,[['Legumi cotti','200 g','leg',1],['Verdure già cotte','150 g','verdc',1],['Pangrattato','50 g','pangr',0],['Uova','1','uova',2]],['Schiaccia i legumi, unisci le verdure strizzate e il pangrattato; l’uovo aiuta a legare.','Forma i burger e lasciali 10 minuti in frigo.','Cuoci 5 minuti per lato in padella.'],''],
+['Zuppa di pasta e legumi',25,[['Legumi cotti','300 g','leg',1],['Pasta','100 g','pasta',0],['Cipolla','0,5','cip',2],['Pomodoro','100 g','pom',2]],['Rosola la cipolla, aggiungi i legumi e il pomodoro.','Copri con acqua o brodo, scalda e frullane una parte.','Cuoci la pasta direttamente nella zuppa.'],'Vanno bene anche fondi di pacchi di pasta diversi: butta prima i formati lenti.'],
+['Polpette di carne avanzata',35,[['Carne già cotta','250 g','carnec',1],['Pane raffermo','60 g','pane',0],['Uova','1','uova',0],['Parmigiano','30 g','parm',2],['Pangrattato','40 g','pangr',2]],['Trita la carne e ammolla e strizza il pane.','Impasta con uovo, parmigiano, sale e pepe.','Forma le polpette, passale nel pangrattato e cuocile 20 minuti a 200 °C.'],''],
+['Insalata di carne e legumi',10,[['Carne già cotta','200 g','carnec',1],['Legumi cotti','150 g','leg',2],['Insalata','100 g','insal',0],['Olio e aceto','q.b.']],['Sfilaccia la carne.','Mescola con insalata e legumi.','Condisci con olio, aceto, sale e pepe.'],''],
+['Carne in umido con patate',35,[['Carne già cotta','300 g','carnec',1],['Patate','300 g','patate',0],['Passata','250 g','pom',0],['Cipolla','1','cip',2]],['Rosola la cipolla, unisci patate a cubetti e passata con un bicchiere d’acqua.','Cuoci coperto 20 minuti.','Aggiungi la carne a pezzi e lascia sobbollire 8 minuti.'],''],
+['Gateau di patate',50,[['Patate lesse o purè','500 g','patate|pure',1],['Uova','1','uova',0],['Formaggio avanzato','120 g','form',1],['Salumi','80 g','salumi',2],['Pangrattato','20 g','pangr',2]],['Forno a 190 °C. Schiaccia le patate cotte e impasta con uovo, sale e pepe.','Metà in teglia unta, poi formaggio e salumi, poi il resto.','Pangrattato e olio sopra, 30 minuti in forno.'],''],
+['Crocchette di purè',25,[['Purè','300 g','pure',1],['Uova','1','uova',0],['Pangrattato','60 g','pangr',0],['Parmigiano','30 g','parm',2]],['Impasta il purè freddo con uovo, parmigiano e un po’ di pangrattato.','Forma le crocchette e passale nel pangrattato.','Cuoci in forno a 200 °C per 18 minuti.'],''],
+['Polpette di cotechino e lenticchie',30,[['Cotechino già cotto','150 g','cotech',1],['Lenticchie cotte','200 g','lent',1],['Pangrattato','50 g','pangr',0],['Uova','1','uova',0]],['Scola bene le lenticchie e schiacciale; sbriciola il cotechino.','Impasta con uovo e pangrattato, poco sale.','Forma le polpette e cuocile 20 minuti a 200 °C.'],'Per gli avanzi di Capodanno.'],
+['Zuppa di lenticchie con crostini',20,[['Lenticchie cotte','350 g','lent',1],['Pane raffermo','80 g','pane',2],['Brodo','300 ml','brodo',2]],['Scalda le lenticchie con brodo o acqua per 10 minuti.','Frullane metà.','Tosta il pane a cubetti con olio e aggiungilo sopra.'],''],
+['Panettone in padella',15,[['Panettone o pandoro','2 fette','pand',1],['Uova','2','uova',0],['Latte','100 ml','latte',0],['Burro','20 g','burro',2]],['Sbatti uova e latte.','Bagna le fette velocemente, senza inzupparle.','Dorale 3 minuti per lato in padella con il burro o poco olio.'],'Come un french toast: lo zucchero non serve.'],
+['Bicchieri di panettone e ricotta',10,[['Panettone o pandoro','150 g','pand',1],['Ricotta','200 g','ricotta',0],['Cioccolato','30 g','cioc',2],['Zucchero','1 cucchiaio']],['Lavora la ricotta con lo zucchero.','Alterna nei bicchieri panettone a cubetti e crema.','Finisci con cioccolato tritato e tieni in frigo fino al momento di servire.'],''],
+['Pancake di banane mature',15,[['Banane molto mature','2','ban',1],['Uova','2','uova',0],['Farina','60 g'],['Yogurt','50 g','yogurt',2]],['Schiaccia le banane e unisci uova e farina.','Versa a cucchiaiate in padella unta.','Gira quando fanno le bolle, circa 2 minuti per lato.'],''],
+['Crumble di frutta',40,[['Frutta matura','400 g','frutta',1],['Farina','80 g'],['Burro freddo','50 g','burro',0],['Zucchero','40 g']],['Forno a 180 °C. Taglia la frutta e mettila in una pirofila.','Sfrega farina, burro e zucchero con le dita fino a ottenere briciole.','Copri la frutta e cuoci 30 minuti.'],''],
+['Torta di pane, latte e frutta',60,[['Pane raffermo','150 g','pane',1],['Latte','300 ml','latte',0],['Uova','1','uova',0],['Frutta','200 g','frutta',1],['Zucchero','50 g'],['Cioccolato','40 g','cioc',2]],['Ammolla il pane nel latte tiepido 15 minuti e schiaccialo.','Unisci uovo, zucchero, frutta a pezzi e cioccolato.','Teglia piccola unta, 180 °C per 40 minuti.'],''],
+['Meringhe con gli albumi',110,[['Albumi','2','albumi',1],['Zucchero','120 g']],['Forno a 90 °C. Monta gli albumi aggiungendo lo zucchero poco per volta, finché sono lucidi e fermi.','Forma ciuffi su carta forno.','Asciuga in forno 90 minuti e lascia raffreddare dentro.'],'Gli albumi crudi si possono anche congelare.'],
+['Pesto di rucola o insalata',10,[['Insalata o rucola un po’ appassita','100 g','insal',1],['Parmigiano','40 g','parm',0],['Pasta','160 g','pasta',0],['Olio','60 ml']],['Lava e asciuga bene le foglie, scartando quelle rovinate.','Frulla con parmigiano, olio e un pizzico di sale.','Condisci la pasta con un po’ d’acqua di cottura.'],'']
+].map((r,i)=>({id:'r'+i,nome:r[0],min:r[1],p:2,ing:r[2].map(a=>({n:a[0],q:a[1],k:a[2],r:a[3]})),passi:r[3],nota:r[4]}));
+const KC={pane:270,risoc:130,pastac:155,pasta:350,latte:60,parm:390,form:300,ricotta:150,yogurt:65,verdc:40,verd:25,patate:80,pure:95,carnec:190,salumi:280,pom:25,leg:110,lent:110,cotech:300,pand:380,frutta:50,insal:18,burro:750,pangr:350,cioc:530,brodo:5,tonno:190},KU={uova:75,albumi:17,ban:90,cip:35,pand:300};
+R.forEach(r=>{let t=/panettone|banane|crumble|frutta|meringhe/i.test(r.nome)?0:180;for(const i of r.ing){if(i.r===2)continue;const n=parseFloat(i.q.replace(',','.'))||0,k=String(i.k||'').split('|')[0];t+=/ (g|ml)$/.test(i.q)?n/100*(i.k?KC[k]:/Farina/.test(i.n)?345:/Zucch/.test(i.n)?400:600):i.k?n*(KU[k]||0):/Zucch/.test(i.n)?50:0}r.kcal=Math.round(t/r.p/10)*10});
+const CH=['Pane raffermo','Riso cotto','Pasta avanzata','3 uova','Verdure cotte','Zucchine','Patate','Pollo arrosto avanzato','Formaggio','Parmigiano','Prosciutto','Latte','Passata di pomodoro','Lenticchie cotte','Cotechino cotto','Panettone','Insalata','Banane mature','Mele','Pasta','Pangrattato','Cipolle','Burro'];
+const EV=[[/glutin|celiac/,'pane|pangratt|pasta|farina|panettone|burger'],[/latt|formagg/,'latte|parmig|pecorino|formagg|ricotta|yogurt|burro|panettone|panna'],[/uov/,'uov|album|panettone|pandoro'],[/vegan/,'carne|salum|cotech|tonno|uov|album|latte|parmig|formagg|ricotta|yogurt|burro|panettone'],[/vegetar/,'carne|salum|cotech|tonno'],[/carne/,'carne|salum|cotech'],[/maiale/,'salum|cotech'],[/pesce/,'tonno']];
+
+let items=new Map,saved=new Map,persone=2,evita='',nuvola=null,pronto=false,tab='p',aperte=new Set,cur=null;
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const tra=n=>{const d=new Date;d.setDate(d.getDate()+n);return iso(d)};
+const eta=il=>il?Math.round((new Date(iso(new Date)+"T12:00:00")-new Date(il+"T12:00:00"))/864e5):0;
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const avanzo=n=>/avanz|cott[aoei]\b|raffer|matur|appass|arrost|less[aoi]\b|grigliat|\bpure\b|apert|panettone|pandoro|album/.test(norm(n))&&!/prosciutto cotto/.test(norm(n));
+const rischio=n=>/cott[aoei]\b|avanz|arrost|less|pollo|tacchin|carne|macinat|pesce|salmon|risotto|\bpure\b|\bragu\b|cotechin/.test(norm(n));
+const vecchio=x=>rischio(x.nome)&&!/congelat|surgelat|prosciutto cotto/.test(norm(x.nome))&&eta(x.il)>3;
+const validi=()=>[...items].map(([id,x])=>({id,...x})).filter(x=>!vecchio(x)).sort((a,b)=>!!b.primo-!!a.primo);
+const trova=(i,V)=>{if(i.k)return V.find(x=>String(i.k).split('|').some(k=>K[k]?.test(norm(x.nome))));if(i.casa){const c=norm(i.casa);return V.find(x=>norm(x.nome)===c)}};
+const base=i=>!i.k&&!i.casa&&i.base!==false;
+const vietata=r=>{const t=norm(r.nome+' '+r.ing.map(i=>i.n).join(' ')+(r.ing.some(i=>i.k==='pand')?' panettone':''));return evita.split(/[,;]/).map(norm).filter(w=>w.length>2).some(w=>{const e=EV.find(a=>a[0].test(w));return e?new RegExp(e[1]).test(t):t.includes(w.slice(0,-1))})};
+function valuta(r,V){let s=0,usa=new Map,manca=[],prot=false;for(const i of r.ing){const x=trova(i,V);if(x){usa.set(x.id,x.nome);s+=x.primo?5:1;if(i.r===1)prot=true}else if(!base(i)&&i.r!==2)manca.push(i.n)}return{r,s:s-manca.length*4-r.min/15,usa,manca,prot}}
+const dose=(q,f)=>String(q).replace(/^\d+([.,]\d+)?/,m=>{const v=parseFloat(m.replace(',','.'))*f;return String(v>=20?Math.round(v/10)*10:Math.max(.5,Math.round(v*2)/2)).replace('.',',')});
+
+let tt;function toast(m,undo){const b=$('toast').lastElementChild;$('toast').firstElementChild.textContent=m;b.hidden=!undo;b.onclick=()=>{undo?.();$('toast').hidden=true};$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,undo?8000:4500)}
+const locale=()=>{try{localStorage.setItem('svf',JSON.stringify({items:[...items],saved:[...saved],persone,evita}))}catch{toast('Questo browser non salva i dati.')}};
+// Con l'accesso i dati vanno su Firestore, che li tiene anche sul telefono e li invia quando torna la rete.
+function metti(c,id,d){if(nuvola)return nuvola.set(c,id,d);
+ if(c==='cose')items.set(id,d);else if(c==='ricette')saved.set(id,d);else if(id==='persone')persone=d.n;else evita=d.t;locale();disegna()}
+function togli(c,id){if(nuvola)return nuvola.del(c,id);(c==='cose'?items:saved).delete(id);locale();disegna()}
+function finiti(ids){const old=ids.filter(i=>items.has(i)).map(i=>[i,{...items.get(i)}]);if(!old.length)return;old.forEach(([i])=>togli('cose',i));toast(old.length>1?`Tolte ${old.length} cose dalla dispensa.`:`${old[0][1].nome}: tolto dalla dispensa.`,()=>old.forEach(([i,d])=>metti('cose',i,d)))}
+function aggiungi(testo){const ha=new Set([...items.values()].map(x=>norm(x.nome)));let n=0;for(let t of testo.split(/[,;\n]+/)){t=t.trim().slice(0,80);if(!t||ha.has(norm(t)))continue;ha.add(norm(t));metti('cose',nid(),{nome:t[0].toUpperCase()+t.slice(1),primo:avanzo(t),il:iso(new Date)});n++}if(!n)toast('C’è già in dispensa.');return n}
+
+function disegna(){
+ const T=[...items].map(([id,x])=>({id,...x})),G=[T.filter(x=>x.primo),T.filter(x=>!x.primo)];
+ $('frigo').innerHTML=['Avanzi, da usare per primi','In casa'].map((h,i)=>`<div class="rip r${i}"><h3>${h}</h3><div class="cose">${G[i].map(x=>`<button class="cosa" data-id="${esc(x.id)}">${esc(x.nome)}${vecchio(x)?`<small>qui da ${eta(x.il)} giorni, controlla</small>`:''}</button>`).join('')||`<span class="vuoto soft small">${pronto&&!T.length&&!i?'Il frigo è vuoto. Scrivi quello che vedi o toccalo qui sotto.':'Niente'}</span>`}</div></div>`).join('');
+ const ha=new Set(T.map(x=>norm(x.nome)));$('chips').innerHTML=CH.filter(c=>!ha.has(norm(c))).map(c=>`<button data-c="${c}" ${pronto?'':'disabled'}>${c}</button>`).join('');
+ $('pers').textContent=persone===1?'1 persona':persone+' persone';if(document.activeElement!==$('evita'))$('evita').value=evita;
+ $('tp').setAttribute('aria-pressed',tab==='p');$('ts').setAttribute('aria-pressed',tab==='s');$('ts').textContent=saved.size?`Salvate (${saved.size})`:'Salvate';
+ ricette()}
+function ricette(){const V=validi();let L;
+ if(tab==='s')L=[...saved].map(([id,r])=>valuta({...r,id},V));
+ else L=[...R.filter(r=>!vietata(r)).map(r=>valuta(r,V)).filter(v=>v.prot&&v.manca.length<=2).sort((a,b)=>b.s-a.s).slice(0,10)];
+ cur=L;
+ $('lista').innerHTML=L.map(({r,usa,manca},n)=>{const f=persone/(r.p||2),sv=saved.has(r.id);return`<details class="ric" data-r="${esc(r.id)}" ${aperte.has(r.id)?'open':''}><summary><div><h3>${esc(r.nome)}</h3><span>${esc(r.min)} min</span></div><p class="soft small">${r.kcal?`Circa ${esc(r.kcal)} kcal a porzione`:''}</p>${usa.size?`<p class="usa">Usa ${esc([...usa.values()].join(', ').toLowerCase())}</p>`:''}<p class="${manca.length?'manca':'soft'}">${manca.length?'Manca: '+esc(manca.join(', ').toLowerCase()):'Hai tutto'}</p></summary><div class="corpo"><ul class="ing">${r.ing.map(i=>`<li><span>${esc(i.n)}${i.r===2?' <span class="soft">(se c’è)</span>':''}</span><b>${esc(dose(i.q,f))}</b></li>`).join('')}</ul><ol>${r.passi.map(p=>`<li>${esc(p)}</li>`).join('')}</ol>${r.nota?`<p class="soft">${esc(r.nota)}</p>`:''}<div class="row">${usa.size?`<button class="main" data-f="${n}">L’ho cucinata</button>`:''}<button data-s="${n}">${sv?'Togli dalle salvate':'Salva'}</button></div></div></details>`}).join('')||`<p>${tab==='s'?'Nessuna ricetta salvata. Apri una ricetta e tocca Salva per ritrovarla qui.':V.length?'Con queste cose non ho una ricetta pronta. Aggiungi un altro ingrediente'+'.':'Aggiungi quello che hai in casa e qui compaiono le ricette, a partire dagli avanzi.'}</p>`}
+$('lista').addEventListener('toggle',e=>{const i=e.target.dataset?.r;if(i)e.target.open?aperte.add(i):aperte.delete(i)},true);
+$('lista').onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=cur[b.dataset.s??b.dataset.f],r=v.r;
+ if(b.dataset.s){if(saved.has(r.id))togli('ricette',r.id);else metti('ricette',r.id,JSON.parse(JSON.stringify(r)))}
+ else{$('fl').innerHTML=[...v.usa].map(([id,n])=>`<label class="chk"><input type="checkbox" ${items.get(id)?.primo?'checked':''} value="${esc(id)}">${esc(n)}</label>`).join('');$('fm').checked=false;ultima=r;$('fm').parentNode.hidden=!r.kcal;$('fmt').textContent=`Segna una porzione nel mio diario (circa ${r.kcal} kcal)`;$('dfatto').showModal()}};let ultima;
+$('ffatto').onsubmit=e=>{e.preventDefault();const s=[...$('fl').querySelectorAll('input:checked')].map(x=>x.value);$('dfatto').close();finiti(s);if($('fm').checked&&ultima?.kcal)segna(ultima.nome,ultima.kcal,null)};
+document.querySelectorAll('.chiudi').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('add').onsubmit=e=>{e.preventDefault();if(pronto&&$('nome').value.trim()&&aggiungi($('nome').value)){$('nome').value=''}};
+$('chips').onclick=e=>{const c=e.target.dataset.c;if(c)aggiungi(c)};
+let mod;$('frigo').onclick=e=>{const b=e.target.closest('.cosa');if(!b)return;mod=b.dataset.id;const x=items.get(mod);$('dn').value=x.nome;$('dd').checked=!!x.primo;$('dcosa').showModal()};
+$('fcosa').onsubmit=e=>{e.preventDefault();metti('cose',mod,{il:items.get(mod)?.il||iso(new Date),nome:$('dn').value.trim()||items.get(mod)?.nome||'',primo:$('dd').checked});$('dcosa').close()};
+$('via').onclick=()=>{$('dcosa').close();finiti([mod])};
+const cp=d=>{const n=Math.min(12,Math.max(1,persone+d));if(pronto&&n!==persone){persone=n;metti('config','persone',{n});disegna()}};
+$('meno').onclick=()=>cp(-1);$('piu').onclick=()=>cp(1);
+$('evita').onchange=()=>{if(pronto){evita=$('evita').value.trim().slice(0,200);metti('config','evita',{t:evita});disegna()}};
+$('tp').onclick=()=>{tab='p';disegna()};$('ts').onclick=()=>{tab='s';disegna()};
+
+$('copia').onclick=async()=>{const V=validi();if(!V.length){toast('Prima aggiungi quello che hai in casa.');return}
+ const t=`Proponimi 3 piccole ricette semplici per ${persone===1?'1 persona':persone+' persone'} per non buttare niente. In casa ho: ${V.map(x=>x.nome.toLowerCase()+(x.primo?' (da usare per primo)':'')).join(', ')}. Ho sempre olio, sale, pepe, zucchero, farina e aceto.${evita?` Da evitare assolutamente: ${evita}.`:''} Al massimo 2 ingredienti da comprare. Dimmi dosi, passaggi e calorie a porzione.`;
+ try{await navigator.clipboard.writeText(t);toast('Copiata. Ora incollala nel tuo assistente.')}catch{toast('Il browser non permette di copiare.')}};
+
+// Diario: [cibo, kcal per 100 g, porzione in g], valori medi indicativi
+const CIBI=[['Pane',270,50],['Pane integrale',240,50],['Fette biscottate',400,20],['Biscotti secchi',430,30],['Cornetto',410,60],['Cornetto alla crema',380,80],['Cereali da colazione',370,30],['Marmellata',250,20],['Miele',304,10],['Crema di nocciole',540,15],['Latte intero',64,200],['Latte parzialmente scremato',48,200],['Yogurt bianco',65,125],['Yogurt greco',95,150],['Caffè senza zucchero',2,30],['Cappuccino',45,150],['Zucchero',400,5],['Succo di frutta',50,200],['Pasta al pomodoro',150,300],['Pasta al ragù',170,300],['Pasta al pesto',210,280],['Pasta alla carbonara',230,280],['Pasta e fagioli',100,350],['Pasta in bianco cotta',160,220],['Lasagne',180,300],['Gnocchi al pomodoro',150,300],['Risotto',150,300],['Riso cotto',130,200],['Minestrone',45,350],['Zuppa di legumi',85,350],['Vellutata di verdure',45,300],['Pizza margherita',240,320],['Focaccia',290,100],['Piadina',300,120],['Pollo ai ferri',150,150],['Pollo arrosto',190,150],['Cotoletta alla milanese',260,150],['Bistecca di manzo',170,150],['Hamburger di manzo',230,120],['Polpette al sugo',190,180],['Salsiccia',310,100],['Cotechino',300,100],['Lenticchie cotte',115,180],['Ceci cotti',130,150],['Fagioli cotti',110,150],['Tonno sott’olio sgocciolato',190,60],['Salmone',200,150],['Merluzzo',85,180],['Pesce al forno',110,180],['Uovo',128,60],['Frittata',180,120],['Mozzarella',260,125],['Parmigiano',390,20],['Ricotta',150,100],['Formaggio stagionato',380,40],['Prosciutto crudo',230,50],['Prosciutto cotto',150,50],['Bresaola',150,50],['Salame',400,40],['Mortadella',300,50],['Insalata scondita',18,80],['Pomodori',20,150],['Verdure cotte',40,200],['Verdure grigliate con olio',80,200],['Patate lesse',80,200],['Patate al forno',140,200],['Patatine fritte',300,120],['Purè',95,200],['Olio d’oliva',900,10],['Burro',750,10],['Mela',50,180],['Banana',90,120],['Arancia',40,200],['Pera',50,180],['Uva',65,150],['Fragole',32,150],['Mandarini',55,120],['Frutta secca',600,30],['Cioccolato fondente',540,20],['Cioccolato al latte',540,20],['Gelato',210,120],['Tiramisù',290,130],['Crostata',400,80],['Panettone',380,100],['Pandoro',410,100],['Torrone',470,30],['Vino',75,125],['Birra',40,330],['Spumante',75,125],['Aranciata o cola',40,330],['Cracker',430,25],['Tramezzino',250,120]];
+let dia=new Map,lim=0,dpronto=false,gsel=null,scelto=null,inmod=null;
+const N=n=>Math.round(n).toLocaleString('it-IT',{useGrouping:'always'}),oggi=()=>iso(new Date),gv=()=>gsel||oggi();
+const pasto=()=>{const h=new Date().getHours();return h>=5&&h<11?'Colazione':h>=12&&h<15?'Pranzo':h>=19&&h<23?'Cena':'Spuntino'};
+const dloc=()=>{try{localStorage.setItem('svf-dia',JSON.stringify({dia:[...dia],lim}))}catch{toast('Questo browser non salva i dati.')}};
+function dmetti(id,d){if(nuvola)return nuvola.set('diario',id,d);dia.set(id,d);dloc();diario()}
+function dtogli(id){if(nuvola)return nuvola.del('diario',id);dia.delete(id);dloc();diario()}
+function segna(nome,kcal,gr,pa=pasto(),g=oggi(),id=nid(),t=Date.now()){if(!dpronto){toast('Il diario non è ancora pronto. Riprova tra poco.');return}dmetti(id,{g,nome,kcal:Math.round(kcal),gr:gr||null,pasto:pa,t});toast(`${nome}: ${N(kcal)} kcal nel diario.`)}
+const tot=g=>[...dia.values()].filter(x=>x.g===g).reduce((a,x)=>a+(Number(x.kcal)||0),0);
+const nomeG=(g,s)=>g===oggi()?'Oggi':g===tra(-1)?'Ieri':new Date(g+'T12:00:00').toLocaleDateString('it-IT',s?{weekday:'short',day:'numeric'}:{weekday:'long',day:'numeric',month:'long'}).replace(/^./,c=>c.toUpperCase());
+function diario(){
+ const g=gv(),t=tot(g),re=lim-t;$('dg').textContent=nomeG(g);$('domani').disabled=g===oggi();$('ieri').disabled=g<=tra(-30);
+ $('conto').innerHTML=lim?(re>=0?`<strong>${N(re)}</strong>kcal ancora disponibili`:`<strong>${N(-re)}</strong>kcal oltre il massimo. Capita: conta la media della settimana.`)+`<br><span class="small">${N(t)} mangiate su ${N(lim)}</span>`:`<strong>${N(t)}</strong>kcal mangiate. Imposta il massimo e da lì si scala.`;
+ $('barra').hidden=!lim;$('barra').firstElementChild.style.width=lim?Math.max(0,re/lim*100)+'%':0;
+ if(document.activeElement!==$('lim'))$('lim').value=lim||'';$('nlim').hidden=!(lim&&lim<1200);
+ $('dlt').textContent='Mangiato '+(g===oggi()?'oggi':g===tra(-1)?'ieri':'quel giorno');
+ const E=[...dia].map(([id,x])=>({id,...x})).filter(x=>x.g===g).sort((a,b)=>a.t-b.t);
+ $('dlista').innerHTML=['Colazione','Pranzo','Cena','Spuntino'].map(p=>{const v=E.filter(x=>x.pasto===p);return v.length?`<h3 style="font-size:18px;margin:12px 0 6px">${p}</h3>`+v.map(x=>`<div class="voce"><button data-m="${esc(x.id)}" aria-label="Modifica ${esc(x.nome)}">${esc(x.nome)}${x.gr?` <span class="soft">${esc(x.gr)} g</span>`:''}</button><b>${N(x.kcal)}</b><button class="x" data-x="${esc(x.id)}" aria-label="Togli ${esc(x.nome)}">×</button></div>`).join(''):''}).join('')||'<p class="soft">Ancora niente. Segna la prima cosa e il totale si aggiorna.</p>';
+ const S=[0,1,2,3,4,5,6].map(n=>tra(-n)).map(d=>[d,tot(d)]),mx=Math.max(lim,1,...S.map(x=>x[1])),q=S.filter(x=>x[1]>0);
+ $('sette').innerHTML=S.map(([d,k])=>`<div class="sett" style="height:auto;background:none"><span>${nomeG(d,1)}</span><div><i style="width:${k/mx*100}%"></i></div><b>${k?N(k):'–'}</b></div>`).join('');
+ $('media').textContent=q.length?`Media dei giorni segnati: ${N(q.reduce((a,x)=>a+x[1],0)/q.length)} kcal${lim?` su un massimo di ${N(lim)}`:''}.`:'Qui compare l’andamento, giorno per giorno.';
+ suggerisci()}
+function recenti(){const m=new Map;for(const x of [...dia.values()].sort((a,b)=>b.t-a.t)){const k=norm(x.nome);if(!m.has(k))m.set(k,{n:x.nome,k:x.kcal,p:x.gr,r:1})}return[...m.values()]}
+let SG=[];function suggerisci(){const q=norm($('dcibo').value),A=recenti(),ha=new Set(A.map(x=>norm(x.n))),C=CIBI.filter(c=>!ha.has(norm(c[0]))).map(c=>({n:c[0],k:Math.round(c[1]*c[2]/100),p:c[2]}));
+ const T=[...A,...C];SG=scelto&&norm(scelto.n)===q?[]:q?T.filter(x=>q.split(/\s+/).every(w=>norm(x.n).includes(w))).slice(0,6):A.length?A.slice(0,8):C.filter(x=>/^(Pane|Mela|Cappuccino|Yogurt bianco|Pasta al pomodoro|Pollo ai ferri|Insalata scondita|Olio)/.test(x.n)&&x.n!=='Pane integrale');
+ $('sugg').innerHTML=SG.map((x,i)=>`<button type="button" data-i="${i}">${esc(x.n)} <span class="soft">${N(x.k)}</span></button>`).join('')}
+const dvalido=()=>$('dok').disabled=!(dpronto&&$('dcibo').value.trim()&&$('dkc').value!=='');
+$('sugg').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=SG[b.dataset.i];scelto=x;$('dcibo').value=x.n;$('dgr').value=x.p||'';$('dkc').value=x.k;$('dnota').textContent=x.p?'Cambia i grammi e le kcal si ricalcolano.':'';suggerisci();dvalido()};
+$('dcibo').oninput=()=>{scelto=null;suggerisci();dvalido()};$('dkc').oninput=()=>{scelto=null;dvalido()};
+$('dgr').oninput=()=>{const g=+$('dgr').value;if(scelto?.p&&g>0){$('dkc').value=Math.round(scelto.k*g/scelto.p);dvalido()}};
+function svuota(){inmod=scelto=null;for(const i of['dcibo','dgr','dkc'])$(i).value='';$('dpa').value=pasto();$('dnota').textContent='';$('dtit').textContent='Cosa hai mangiato?';$('dok').textContent='Segna';$('dann').hidden=true;suggerisci();dvalido()}
+$('dann').onclick=svuota;
+$('fdia').onsubmit=e=>{e.preventDefault();dvalido();if($('dok').disabled)return;const o=inmod&&dia.get(inmod);segna($('dcibo').value.trim(),+$('dkc').value,+$('dgr').value,$('dpa').value,o?o.g:gv(),inmod||nid(),o?o.t:Date.now());svuota()};
+$('dlista').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.x||b.dataset.m,x=dia.get(id);if(!x)return;
+ if(b.dataset.x){const c={...x};dtogli(id);toast(`${x.nome}: tolto dal diario.`,()=>dmetti(id,c));if(inmod===id)svuota()}
+ else{inmod=id;$('dcibo').value=x.nome;$('dgr').value=x.gr||'';$('dkc').value=x.kcal;$('dpa').value=x.pasto;scelto=x.gr?{n:x.nome,k:x.kcal,p:x.gr}:null;$('dtit').textContent='Modifica';$('dok').textContent='Salva';$('dann').hidden=false;$('dnota').textContent='';suggerisci();dvalido();$('dcibo').focus()}};
+$('flim').onsubmit=e=>{e.preventDefault();if(!dpronto)return;lim=Math.round(+$('lim').value);$('lim').blur();if(nuvola)nuvola.set('config','limite',{n:lim});else dloc();diario()};
+const vai=n=>{const d=new Date(gv()+'T12:00:00');d.setDate(d.getDate()+n);const g=iso(d);gsel=g>=oggi()?null:g;svuota();diario()};$('ieri').onclick=()=>vai(-1);$('domani').onclick=()=>vai(1);
+function apri(){pronto=dpronto=true;$('metti').disabled=false;$('stato').textContent=items.size?'Tocca una cosa per cambiarla o toglierla.':'';dvalido();disegna();diario()}
+function chiudi(m){pronto=dpronto=false;$('metti').disabled=true;$('stato').textContent=$('dstato').textContent=m;dvalido();disegna();diario()}
+const leggi=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
+function soloQui(m){nuvola=null;const d=leggi('svf')||{},x=leggi('svf-dia')||{};items=new Map(d.items);saved=new Map(d.saved);persone=d.persone||2;evita=d.evita||'';dia=new Map(x.dia);lim=+x.lim||0;
+ $('gstato').textContent=m||'I dati sono salvati solo su questo dispositivo.';$('dstato').textContent='';apri()}
+// Ponte con il modulo di sincronizzazione qui sotto
+window.svf={toast,soloQui,chiudi,leggi,norm,tra,inizia(n){nuvola=n;items=new Map;saved=new Map;dia=new Map;persone=2;evita='';lim=0},
+ arriva(c,m){if(c==='cose')items=m;else if(c==='ricette')saved=new Map([...m].filter(([,r])=>Array.isArray(r.ing)&&Array.isArray(r.passi)));else if(c==='diario')dia=m;
+  else{persone=Number(m.get('persone')?.n)||2;evita=String(m.get('evita')?.t||'');lim=Number(m.get('limite')?.n)||0}
+  if(pronto){disegna();diario()}},apri};
+function vista(){const d=location.hash==='#diario';$('diario').hidden=!d;$('cucina').hidden=d;$('nd').toggleAttribute('aria-current',d);$('nc').toggleAttribute('aria-current',!d);scrollTo(0,0)}
+addEventListener('hashchange',vista);vista();$('dpa').value=pasto();diario();
+let giorno=iso(new Date);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&iso(new Date)!==giorno){giorno=iso(new Date);disegna();diario()}});
+if(localStorage.getItem('svf-nuvola'))chiudi('Apro i tuoi dati…');else soloQui();
+let invito;addEventListener('beforeinstallprompt',e=>{e.preventDefault();invito=e;$('installa').hidden=false});
+$('installa').onclick=()=>{invito?.prompt();invito=null;$('installa').hidden=true};
+$('ios').hidden=!(/iPhone|iPad/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform)))||matchMedia('(display-mode:standalone)').matches||!!navigator.standalone;
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script><script type="module">
+// Stesso progetto Firebase dell'app delle spese. La configurazione non è segreta:
+// i dati sono protetti dalle regole in ../firestore.rules (sezione svuotafrigo).
+const SDK='https://www.gstatic.com/firebasejs/13.5.1/',$=i=>document.getElementById(i),S=window.svf;
+const firebaseConfig={apiKey:'AIzaSyA_FS6oLd46_a2JnNdMR9toNRRfJSyubFI',authDomain:'spese-2527b.firebaseapp.com',projectId:'spese-2527b',storageBucket:'spese-2527b.firebasestorage.app',messagingSenderId:'683360949109',appId:'1:683360949109:web:d61b6c27ebc5d52a04393c'};
+const ricorda=v=>{try{v?localStorage.setItem('svf-nuvola','1'):localStorage.removeItem('svf-nuvola')}catch{}};
+try{
+ const [{initializeApp},A,F]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(SDK+f)));
+ const app=initializeApp(firebaseConfig),auth=A.getAuth(app);
+ const db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
+ let ferma=[],turno=0;
+ const errore=e=>{console.error(e);S.toast(e.code==='permission-denied'?'Il database ha rifiutato la modifica.':'Non salvato online. Riprova tra poco.')};
+ // Porta online, una volta sola, quello che era stato segnato prima dell'accesso.
+ async function trasloca(col){const d=S.leggi('svf'),x=S.leggi('svf-dia');if(!d&&!x)return;
+  const [cose,conf]=await Promise.all([F.getDocsFromServer(col('cose')),F.getDocsFromServer(col('config'))]);
+  const nomi=new Set(cose.docs.map(y=>S.norm(y.data().nome))),ha=new Set(conf.docs.map(y=>y.id)),W=[];
+  for(const [id,v] of d?.items||[])if(!nomi.has(S.norm(v.nome)))W.push(['cose',id,v]);
+  for(const [id,v] of d?.saved||[])W.push(['ricette',id,v]);
+  for(const [id,v] of x?.dia||[])W.push(['diario',id,v]);
+  if(d?.persone&&!ha.has('persone'))W.push(['config','persone',{n:d.persone}]);
+  if(d?.evita&&!ha.has('evita'))W.push(['config','evita',{t:d.evita}]);
+  if(x?.lim&&!ha.has('limite'))W.push(['config','limite',{n:x.lim}]);
+  for(let i=0;i<W.length;i+=400){const b=F.writeBatch(db);for(const [c,id,v] of W.slice(i,i+400))b.set(F.doc(col(c),id),JSON.parse(JSON.stringify(v)));await b.commit()}
+  localStorage.removeItem('svf');localStorage.removeItem('svf-dia');
+  if(W.length)S.toast('Quello che avevi già segnato ora è salvato online.')}
+ A.onAuthStateChanged(auth,u=>{
+  ferma.forEach(f=>f());ferma=[];const mio=++turno;$('login').hidden=!!u;$('logout').hidden=!u;
+  if(!u){ricorda(false);S.soloQui();return}
+  ricorda(true);S.chiudi('Apro i tuoi dati…');$('gstato').textContent='Accesso come '+(u.displayName||u.email)+'.';
+  const col=c=>F.collection(db,'svuotafrigo',u.uid,c);
+  S.inizia({set:(c,id,v)=>{F.setDoc(F.doc(col(c),id),JSON.parse(JSON.stringify(v))).catch(errore)},del:(c,id)=>{F.deleteDoc(F.doc(col(c),id)).catch(errore)}});
+  const arrivati=new Set;
+  const rotto=e=>{if(mio!==turno)return;console.error(e);turno++;ferma.forEach(f=>f());ferma=[];
+   if(e.code==='permission-denied')S.soloQui('Il salvataggio online non è ancora attivo: per ora i dati restano su questo dispositivo.');else S.chiudi('I dati non sono raggiungibili. Ricarica la pagina.')};
+  for(const c of['cose','ricette','config','diario'])ferma.push(F.onSnapshot(c==='diario'?F.query(col(c),F.where('g','>=',S.tra(-31))):col(c),s=>{
+   if(mio!==turno)return;S.arriva(c,new Map(s.docs.map(d=>[d.id,d.data()])));arrivati.add(c);if(arrivati.size===4)S.apri()},rotto));
+  trasloca(col).catch(e=>console.warn(e))});
+ $('login').onclick=async()=>{try{await A.signInWithPopup(auth,new A.GoogleAuthProvider)}catch(e){if(/popup-closed|cancelled-popup/.test(e.code))return;console.error(e);S.toast(e.code==='auth/popup-blocked'?'Il browser ha bloccato la finestra di accesso: consenti i popup e riprova.':'Accesso non riuscito. Riprova tra poco.')}};
+ $('logout').onclick=()=>A.signOut(auth).catch(errore);
+}catch(e){console.error(e);if(localStorage.getItem('svf-nuvola'))S.chiudi('Non riesco ad aprire i dati online. Controlla la connessione e ricarica.');}
+</script></body></html>

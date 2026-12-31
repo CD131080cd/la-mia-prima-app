@@ -116,5 +116,26 @@ service cloud.firestore {
         allow create, update: if canUse() && isSettings(request.resource.data);
       }
     }
+
+    // App Svuotafrigo: dispensa, ricette salvate, impostazioni e diario delle calorie.
+    // Ognuno vede e modifica solo i propri dati, anche se condivide l'elenco delle spese.
+    match /svuotafrigo/{uid}/{collection}/{id} {
+      function isMine() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function isAllowed() {
+        let x = request.resource.data;
+        return collection == 'cose' ? x.keys().hasOnly(['nome', 'primo', 'il'])
+            && x.nome is string && x.nome.size() <= 80
+          : collection == 'diario' ? x.keys().hasOnly(['g', 'nome', 'kcal', 'gr', 'pasto', 't'])
+            && x.g is string && x.g.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && x.nome is string && x.nome.size() <= 200
+            && x.kcal is number && x.kcal >= 0
+          : collection == 'config' ? id in ['persone', 'evita', 'limite'] && x.size() <= 1
+          : collection == 'ricette' && x.keys().hasOnly(['id', 'nome', 'min', 'p', 'ing', 'passi', 'nota', 'kcal']);
+      }
+      allow read, delete: if isMine();
+      allow create, update: if isMine() && isAllowed();
+    }
   }
 }
