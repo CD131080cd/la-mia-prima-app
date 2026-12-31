@@ -55,10 +55,10 @@ table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;border-top:1px solid var(--line);padding-block:10px}.stack td{border:0;padding:2px 0;width:auto!important}}
 @media(max-width:940px){.tabs{display:flex}.tabs button{flex:1}.cols{display:block;padding-top:18px}#side,#hr{border:0;padding:0;margin:0}.cols[data-v=m] #side,.cols[data-v=h] #me,.cols[data-v=h] #boss,.cols[data-v=p] #me,.cols[data-v=p] #hr{display:none}}
 @media(max-width:560px){.tabs button{padding-inline:4px;font-size:15px}.bar{position:static}.list>li{grid-template-columns:30px minmax(0,1fr)}.st{grid-column:2;justify-self:start}.act,.track{grid-column:1/-1}.track{grid-template-columns:repeat(2,minmax(0,1fr))}.bar strong{width:100%}.bar button{padding-inline:11px;font-size:15px}.trip{gap:8px 24px}}
-a{color:var(--plum)}#dietro{border-top:2px solid var(--plum);padding-top:8px}#dietro>summary{font-size:20px}#back{margin-top:10px}#chat{scroll-margin-top:90px}#nt{background:var(--soft);padding-block:20px 24px;padding-inline:max(16px,calc((100vw - 1240px)/2),3vw)}#nt[hidden]{display:none}.nf{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:14px 0}.nf input,.nf select{width:100%}.top{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:start}header button{background:#fff;color:#7a1546;border-color:#fff}header button:focus-visible{outline-color:#fff}
+a{color:var(--plum)}body.home :is(#strip,#new,#ncl,.bar,main){display:none}body.home{min-height:100vh;display:flex;flex-direction:column}body.home #nt{flex:1}#dietro{border-top:2px solid var(--plum);padding-top:8px}#dietro>summary{font-size:20px}#back{margin-top:10px}#chat{scroll-margin-top:90px}#nt{background:var(--soft);padding-block:20px 24px;padding-inline:max(16px,calc((100vw - 1240px)/2),3vw)}#nt[hidden]{display:none}.nf{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:14px 0}.nf input,.nf select{width:100%}.top{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:start}header button{background:#fff;color:#7a1546;border-color:#fff}header button:focus-visible{outline-color:#fff}
 </style></head><body>
 <header><div class="top"><h1 id="ht"></h1><button id="new" aria-expanded="false" aria-controls="nt">Nuova trasferta</button></div><div class="trip" id="strip"></div></header>
-<section id="nt" hidden><h2>Nuova trasferta</h2><p class="sub">Il percorso cambia tra Italia, Unione Europea e resto del mondo.</p>
+<section id="nt" hidden><h2>Nuova trasferta</h2><p class="sub">Dimmi dove vai e quando: preparo la checklist e ti seguo fino al rientro.</p>
 <form id="nf" novalidate><div class="nf">
 <label for="n-c">Paese<select id="n-c"></select></label><label for="n-city">Città<input id="n-city" maxlength="50" autocomplete="off"></label>
 <label for="n-from">Partenza da<input id="n-from" maxlength="50" autocomplete="off" value="Milano"></label>
@@ -105,7 +105,7 @@ const trip=o=>({...o,reg:o.c=='IT'?'it':EU.has(o.c)?'ue':'ex'});
 const PRE=()=>{const a=today(),g=wd(a+34*DAY,1);return[{c:'IN',city:'Pune',from:'Milano',go:D(2027,2,15),to:D(2027,2,25),why:'Riunioni con il cliente',cit:'i',start:D(2027,1,11),demo:1},{c:'FR',city:'Parigi',from:'Milano',go:g,to:g+3*DAY,why:'Riunioni con il cliente',cit:'i',start:a},{c:'JP',city:'Tokyo',from:'Roma',go:g+7*DAY,to:g+14*DAY,why:'Fiera di settore',cit:'i',start:a},{c:'IT',city:'Roma',from:'Milano',go:g,to:g+DAY,why:'Formazione',cit:'i',start:a}].map(trip)};
 const CFG={it:{dia:40,hot:140,reg:1},eu:{dia:60,hot:190,reg:1},ex:{dia:60,hot:250,reg:1}},ck=t=>t.reg=='it'?'it':EUR.has(t.c)?'eu':'ex';
 const fresh=t=>{const it=t.reg=='it';return{trip:t,t:t.start,pass:it?1:0,passOk:it,dw:false,okDay:it?t.start:0,vn:it||t.reg=='ue'&&t.cit!='x'?'n':t.demo?'yl':'',vrem:0,risk:0,asked:0,appr:it?t.start:0,rej:0,pre:0,hi:0,why:'',tight:0,...CFG[ck(t)],a1:0,tess:0,ins:0,pol:0,roam:0,book:0,it:0,req:0,rem:0,esc:0,letter:0,visaSent:0,visa:0,med:0,medDone:0,course:0,dsm:0,gone:0,back:0,exp:0,rule:0,form:0,readyNote:false,warn:{},log:[]}};
-let s=fresh(PRE()[0]),hist=[],view='m',err='',mot='',merr='';
+let s=fresh(PRE()[0]),hist=[],view='m',err='',mot='',merr='',home=true;
 const T=()=>s.trip,cn=()=>DN.of(T().c),dn=()=>esc(T().city+(T().reg=='it'?'':', '+cn())),GO=()=>T().go,END=()=>T().to,LAST=()=>{const d=new Date(END());return wd(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)-DAY,5)};
 const RULE=()=>GO()-14*DAY,OPEN=()=>GO()-3*DAY,six=()=>{const d=new Date(END());return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+6,d.getUTCDate())};
 const ro=()=>!['US','CA'].includes(T().c),chk=()=>T().reg=='ex'&&!T().demo||T().reg=='ue'&&T().cit=='x';
@@ -203,7 +203,8 @@ const logs=(id,to,none,k=4)=>{const a=s.log.filter(x=>x.to==to),li=x=>`<li class
 const eu=x=>new Intl.NumberFormat('it-IT',{useGrouping:'always',style:'currency',currency:'EUR',minimumFractionDigits:x%1?2:0,maximumFractionDigits:x%1?2:0}).format(x),pl=(n,a,b)=>n+' '+(n==1?a:b);
 const budget=()=>{const c2=x=>Math.round(x*100)/100,d=Math.round((END()-GO())/DAY)+1,n=d-1,cap=(T().reg=='it'?[46.48,30.99,15.49]:[77.47,51.65,25.82])[s.reg],tot=c2(s.dia*d),ex=c2(Math.min(s.dia,cap)*d);return{d,n,cap,tot,ex,tax:c2(tot-ex),ho:c2(s.hot*n)}};
 function draw(){const a=tasks(),n=a.filter(x=>x.c=='done').length,fo=document.activeElement?.id,left=Math.round((GO()-s.t)/DAY),r=T().reg,B=budget();a.forEach((x,i)=>x.h=i&&a[i-1].g==x.g?'':x.g);
-$('ht').textContent='Trasferta: '+(r=='it'?T().city:cn());
+document.body.classList.toggle('home',home);if(home)$('nt').hidden=false;
+$('ht').textContent=home?'Assistente trasferte':'Trasferta: '+(r=='it'?T().city:cn());
 $('strip').innerHTML=[['Tratta',T().from+' – '+T().city],['Date',f(GO(),{day:'numeric',month:'short'})+' – '+f(END(),{day:'numeric',month:'short',year:'numeric'})],['Motivo',T().why],['Percorso',{it:'Italia',ue:'Unione Europea',ex:'Extra UE'}[r]],['Stato della richiesta',stato()]].map(x=>`<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('');
 $('oggi').innerHTML=full(s.t)+`<small>${left>0?(left==1?'Manca 1 giorno':'Mancano '+left+' giorni')+' alla partenza':!left?'Giorno della partenza':s.t<END()?'In viaggio, rientro il '+short(END()):'Rientro il '+short(END())}</small>`;
 $('next').disabled=$('jump').disabled=fin();$('undo').disabled=!hist.length;
@@ -226,11 +227,11 @@ for(const[k,l]of[['m','Viaggiatore'],['p',Ap()+(s.asked&&!s.appr&&!s.rej?' (1)':
 if(fo&&document.activeElement?.id!=fo)$(fo)?.focus({preventScroll:true})}
 // Nuova trasferta
 const NF=['n-c','n-city','n-from','n-go','n-to','n-why','n-cit'];
-$('n-c').innerHTML=CC.map(c=>[c,DN.of(c)]).sort((a,b)=>a[1].localeCompare(b[1],'it')).map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('');$('n-c').value='FR';
+$('n-c').innerHTML=CC.map(c=>[c,DN.of(c)]).sort((a,b)=>a[1].localeCompare(b[1],'it')).map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('');$('n-c').insertAdjacentHTML('afterbegin','<option value="">Scegli il Paese</option>');$('n-c').value='';
 const panel=o=>{$('nt').hidden=!o;$('new').setAttribute('aria-expanded',o);if(o){const a=today();$('n-go').min=$('n-to').min=iso(a+DAY);$('n-c').focus()}};
-const start=t=>{push();ctl?.abort();s=fresh(t);if(t.reg=='it')note('m','Push','Checklist pronta. Per l’Italia non serve approvazione: puoi prenotare.');chat=[];mot='';view='m';panel(false);thread();draw();scrollTo(0,0)};
+const start=t=>{if(home){home=false;hist=[]}else push();ctl?.abort();s=fresh(t);if(t.reg=='it')note('m','Push','Checklist pronta. Per l’Italia non serve approvazione: puoi prenotare.');chat=[];mot='';view='m';panel(false);thread();draw();scrollTo(0,0)};
 const create=()=>{const g=i=>$('n-'+i).value.trim(),d=v=>v?Date.parse(v+'T00:00Z'):NaN,go=d(g('go')),to=d(g('to')),a=today();
-const e=!g('city')?['city','Indica la città.']:!g('from')?['from','Indica da dove parti.']:!(go>a)?['go','La partenza deve essere da domani in poi.']:go>a+730*DAY?['go','Scegli una partenza entro due anni.']:!(to>=go)?['to','Il rientro non può essere prima della partenza.']:to>go+89*DAY?['to','Questa demo gestisce trasferte fino a 90 giorni. Per 3 mesi o più la policy chiede di avvisare travel management.']:!g('why')?['why','Indica il motivo.']:null;
+const e=!g('c')?['c','Scegli il Paese.']:!g('city')?['city','Indica la città.']:!g('from')?['from','Indica da dove parti.']:!(go>a)?['go','La partenza deve essere da domani in poi.']:go>a+730*DAY?['go','Scegli una partenza entro due anni.']:!(to>=go)?['to','Il rientro non può essere prima della partenza.']:to>go+89*DAY?['to','Questa demo gestisce trasferte fino a 90 giorni. Per 3 mesi o più la policy chiede di avvisare travel management.']:!g('why')?['why','Indica il motivo.']:null;
 $('nerr').textContent=e?e[1]:'';if(e)return $('n-'+e[0]).focus();start(trip({c:g('c'),city:g('city'),from:g('from'),go,to,why:g('why'),cit:g('cit'),start:a}))};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const i=b.id;
 if(b.dataset.a)return act(b.dataset.a);if(b.dataset.p)return start(PRE()[+b.dataset.p]);
@@ -327,6 +328,6 @@ $('rt').innerHTML=[
 ['Diaria','Estero: esente fino a 77,47 €, 51,65 € o 25,82 € al giorno. Italia: 46,48 €, 30,99 € o 15,49 €. Dipende da ciò che paga già l’azienda.','Art. 51 TUIR: '+L('https://www.fiscoetasse.com/domande-e-risposte/87-quale-il-limite-massimo-ammesso-per-l-esenzione-dell-indennit-di-trasferta-corrisposta-in-misura-forfettaria.html','un approfondimento')],
 ['Tempi di risposta','HR 2 giorni lavorativi, poi il sostituto. Visto stimato in 4 giorni lavorativi, 7 con la lettera.','Ipotesi: la policy non indica tempi']
 ].map(x=>`<tr>${x.map(y=>`<td>${y}</td>`).join('')}</tr>`).join('');
-const hot=window.claude?.hot,boot=d=>{if(d?.s?.trip){for(const k in CFG)Object.assign(CFG[k],d.cfg?.[k]);s={...fresh(d.s.trip),...d.s};hist=d.hist||[];view=d.view||'m';mot=d.mot||'';chat=(d.chat||[]).filter(m=>m.t);$('cq').value=d.cq||'';if(d.nf){panel(true);NF.forEach((i,k)=>$(i).value=d.nf[k])}}draw();thread()};
-hot?.snapshot?.(()=>({cfg:CFG,s,hist,view,mot,chat:ctl?chat.slice(0,-1):chat,cq:$('cq').value,nf:$('nt').hidden?null:NF.map(i=>$(i).value)}));hot?.ready?hot.ready(boot):boot(hot?.data);
+const hot=window.claude?.hot,boot=d=>{if(d?.s?.trip){home=!!d.home;for(const k in CFG)Object.assign(CFG[k],d.cfg?.[k]);s={...fresh(d.s.trip),...d.s};hist=d.hist||[];view=d.view||'m';mot=d.mot||'';chat=(d.chat||[]).filter(m=>m.t);$('cq').value=d.cq||'';if(d.nf){panel(true);NF.forEach((i,k)=>$(i).value=d.nf[k])}}draw();thread()};
+hot?.snapshot?.(()=>({home,cfg:CFG,s,hist,view,mot,chat:ctl?chat.slice(0,-1):chat,cq:$('cq').value,nf:$('nt').hidden?null:NF.map(i=>$(i).value)}));hot?.ready?hot.ready(boot):boot(hot?.data);
 }</script></body></html>
