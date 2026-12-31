@@ -258,6 +258,9 @@
   .months .column span { width: 24px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
   .months button[aria-pressed="true"] { color: var(--text); font-weight: 700; }
   .months button[aria-pressed="true"] .column span { background: var(--accent); }
+  #scan-area { display: grid; gap: 0.6rem; }
+  #scan-area[hidden] { display: none; }
+  #scan-preview { justify-self: center; max-width: 100%; max-height: 16rem; border: 1px solid var(--control); border-radius: 8px; }
   #compare-text { margin-top: 0.75rem; }
   #debts { display: grid; gap: 0.25rem; margin-top: 0.5rem; font-weight: 600; }
   .dialog-section { margin-top: 1.75rem; display: grid; gap: 0.5rem; }
@@ -394,6 +397,12 @@
     <button class="icon" type="button" data-close aria-label="Chiudi"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg></button>
   </div>
   <form id="form" novalidate aria-labelledby="form-title">
+    <div id="scan-area">
+      <button class="secondary" type="button" id="scan">Fotografa scontrino</button>
+      <input type="file" id="scan-file" accept="image/*" hidden>
+      <p class="muted" id="scan-status" role="status" hidden></p>
+      <img id="scan-preview" alt="Scontrino da controllare" hidden>
+    </div>
     <div class="field">
       <label for="amount">Importo (€)</label>
       <input id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off"
@@ -1367,6 +1376,7 @@
     $('date-label').textContent = editingRule ? 'Prossima data' : 'Data';
     $('submit').textContent = editing ? 'Salva modifiche' : 'Aggiungi spesa';
     $('delete').hidden = !editing;
+    $('scan-area').hidden = editing;
     $('delete').textContent = editingRule ? 'Non ripetere più' : 'Elimina spesa';
     if (editing) $('repeat').checked = false;
     $('repeat-field').hidden = !canRepeat || Boolean(editingRule) || isOccurrence(editingId);
@@ -1519,6 +1529,219 @@
     closeForm();
     showToast(repeat ? 'Spesa aggiunta: si ripeterà ogni mese.' : 'Spesa aggiunta.');
   });
+
+  // --- Lettura dello scontrino ---
+  // Tutto avviene nel browser: la foto non viene inviata né salvata.
+  // Il programma di lettura si scarica solo al primo uso.
+
+  const OCR = {
+    src: 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js',
+    integrity: 'sha384-2BQ3U3OdKOb0Uczxqr41I9UvZkzr4V9Hv8uSzMMZAlmhsFClvdZX5wi5fDCzG+tM',
+  };
+  let ocrWorker = null;  // promessa del lettore, condivisa tra una foto e l'altra
+  let scanId = 0;        // cambia a ogni foto e alla chiusura: i risultati vecchi vengono ignorati
+  let scanFilled = {};   // valori scritti dall'ultima lettura
+  let scanProgress = () => {};
+
+  function loadOcr() {
+    ocrWorker ??= (async () => {
+      if (!window.Tesseract) {
+        await new Promise((resolve, reject) => {
+          const script = Object.assign(el('script'), { ...OCR, crossOrigin: 'anonymous', onload: resolve });
+          script.onerror = () => { script.remove(); reject(new Error('Lettore non scaricato')); };
+          document.head.append(script);
+        });
+      }
+      const worker = await Tesseract.createWorker('ita', 1, { logger: m => scanProgress(m), errorHandler: console.error });
+      await worker.setParameters({ preserve_interword_spaces: '1' });
+      return worker;
+    })().catch(error => {
+      ocrWorker = null; // si potrà riprovare
+      throw error;
+    });
+    return ocrWorker;
+  }
+
+  // Scala di grigi, con ombre e sfondo attenuati.
+  function prepareImage(bitmap) {
+    const scale = Math.min(2600 / Math.max(bitmap.width, bitmap.height), Math.max(1, 1100 / bitmap.width));
+    const width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale);
+    const draw = (source, w, h) => {
+      const canvas = Object.assign(el('canvas'), { width: w, height: h });
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(source, 0, 0, w, h);
+      return { canvas, context };
+    };
+    const full = draw(bitmap, width, height);
+    const small = draw(full.canvas, Math.max(1, Math.round(width / 40)), Math.max(1, Math.round(height / 40)));
+    const light = draw(small.canvas, width, height).context.getImageData(0, 0, width, height).data;
+    const image = full.context.getImageData(0, 0, width, height);
+    const d = image.data;
+    const gray = (a, i) => a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11;
+    for (let i = 0; i < d.length; i += 4) {
+      const ratio = gray(d, i) / Math.max(gray(light, i), 1);
+      d[i] = d[i + 1] = d[i + 2] = Math.min(255, Math.max(0, (ratio - 0.45) / 0.45 * 255));
+    }
+    full.context.putImageData(image, 0, 0);
+    return full.canvas;
+  }
+
+  // Vero se le due parole differiscono al massimo per una lettera (errori di lettura).
+  function similar(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    const rest = (x, y) => a.slice(i + x) === b.slice(i + y);
+    return a === b || rest(1, 1) || rest(1, 0) || rest(0, 1);
+  }
+
+  function amountsIn(line) {
+    // Una O tra le cifre è quasi sempre uno zero. Le percentuali dell'IVA non sono importi.
+    const text = line.replace(/(?<=[\d.,] ?)[oO](?=[\d.,\s]|$)/g, '0');
+    return [...text.matchAll(/(?<![\d.,/-])(-?)\s?(\d{1,3}(?:\.\d{3})+|\d{1,6}) ?[.,] ?(\d{2})(?![\d%]|\s?%|[.,/-]\d)/g)]
+      .map(m => (m[1] ? -1 : 1) * (Number(m[2].replaceAll('.', '')) * 100 + Number(m[3])));
+  }
+
+  function readReceipt(text) {
+    const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
+    const plain = lines.map(normalize);
+    const words = plain.map(line => line.split(/[^a-z0-9]+/));
+    const has = (i, word) => words[i].some(w => similar(w, word));
+    // L'importo è a fine riga; se la riga ne è priva può essere finito su quella dopo.
+    const amountAt = i => {
+      const own = amountsIn(lines[i]);
+      if (own.length) return own.at(-1);
+      return lines[i + 1] && !/[a-z]{3}/.test(plain[i + 1]) ? amountsIn(lines[i + 1]).at(-1) : undefined;
+    };
+    const collect = test => lines.map((_, i) => i).filter(test).map(i => ({ i, cents: amountAt(i) })).filter(x => x.cents > 0);
+
+    const totals = collect(i => has(i, 'totale') && !/\bsub|\biva\b|imposta|imponibile|sconto|risparmi|articol|pezzi|parzial|punti|resto|buoni/.test(plain[i]));
+    const best = totals.find(x => has(x.i, 'complessivo')) ?? totals.toSorted((a, b) => b.cents - a.cents)[0];
+    const paid = collect(i => (has(i, 'pagato') && has(i, 'importo')) || has(i, 'elettronico') || has(i, 'bancomat') || has(i, 'pagobancomat')
+      || (has(i, 'carta') && (has(i, 'credito') || has(i, 'debito'))));
+    const cash = collect(i => has(i, 'contante') || has(i, 'contanti'))[0]?.cents;
+    const change = collect(i => has(i, 'resto'))[0]?.cents ?? 0;
+    const checks = [...paid.map(x => x.cents), ...(cash ? [cash - change] : [])];
+    const highest = Math.max(0, ...lines.flatMap((line, i) => has(i, 'contante') || has(i, 'contanti') ? [] : amountsIn(line)));
+    const cents = best?.cents ?? checks.find(x => x > 0) ?? (highest || null);
+
+    const today = isoToday();
+    const oldest = `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
+    const dates = lines.flatMap(line => [...line.matchAll(/(?<!\d)(\d{1,2}) ?([-/.]) ?(\d{1,2}) ?\2 ?(\d{4}|\d{2})(?!\d)/g)]
+      .map(m => ({ date: toIso({ y: Number(m[4]) + (m[4].length === 2 ? 2000 : 0), a: Number(m[1]), b: Number(m[3]) }), time: /\d{1,2}[:.]\d{2}(?!\d)/.test(line.slice(m.index + m[0].length)) })))
+      .filter(x => x.date && x.date <= today && x.date >= oldest);
+    const date = (dates.find(x => x.time) ?? dates[0])?.date ?? null;
+
+    const heading = lines.slice(0, 10)
+      .map(line => line.replace(/[^\p{L}\d&'’. ]+/gu, ' ').replace(/^(\s*\S{1,2}\s)+(?=\S{4})/, '').replace(/(\s\S)+\s*$/, '').replace(/\s+/g, ' ').trim())
+      .filter(line => (line.match(/\p{L}/gu)?.length ?? 0) >= Math.max(3, line.length * 0.65)
+        && !/documento|commerc|scontrino|ricevuta|p\.? ?iva|partita|cod\.? ?fisc|^(via|viale|piazza|corso|largo|strada|v\.le|p\.zza|tel)\b|descrizione|prezzo|benvenut|www|sede legale/.test(normalize(line)));
+    // Un negozio riconosciuto vale più della prima riga, che a volte è un logo letto male.
+    const known = heading.find(line => HINTS.some(([, test]) => test.test(normalize(line))));
+    const name = known ?? heading[0] ?? '';
+    const shop = name.replace(/\s*\b(s\.? ?r\.? ?l\.?s?|s\.? ?p\.? ?a|s\.? ?n\.? ?c|s\.? ?a\.? ?s)\b\.?.*$/i, '').trim() || name;
+    const description = (shop === shop.toUpperCase() ? shop.toLowerCase().replace(/(^|[\s.'’])\p{L}/gu, c => c.toUpperCase()) : shop).slice(0, 100);
+    return { cents, date, description, sure: Boolean(best) && checks.includes(best.cents) };
+  }
+
+  function mergeReceipts(a, b) {
+    if (!a) return b;
+    const main = b.sure && !a.sure || !a.cents ? b : a;
+    return { cents: main.cents, sure: main.sure, date: a.date ?? b.date, description: a.description || b.description };
+  }
+
+  function setScan(text) {
+    $('scan-status').textContent = text;
+    $('scan-status').hidden = !text;
+  }
+
+  function resetScan() {
+    scanId++;
+    scanProgress = () => {};
+    setScan('');
+    $('scan').disabled = false;
+    $('scan').textContent = 'Fotografa scontrino';
+    $('scan-preview').hidden = true;
+    if ($('scan-preview').src) URL.revokeObjectURL($('scan-preview').src);
+    $('scan-preview').removeAttribute('src');
+  }
+
+  async function scanReceipt(file) {
+    resetScan();
+    const id = scanId;
+    $('scan').disabled = true;
+    setScan('Apro la foto…');
+    // I dati della foto precedente, se non li hai corretti, non devono restare insieme a quelli nuovi.
+    for (const [name, value] of Object.entries(scanFilled)) {
+      if ($(name).value === value) $(name).value = name === 'date' ? isoToday() : name === 'category' ? 'Alimentari' : '';
+    }
+    scanFilled = {};
+    const before = Object.fromEntries(['amount', 'description', 'category', 'date'].map(name => [name, $(name).value]));
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch {
+      if (id !== scanId) return;
+      $('scan').disabled = false;
+      return setScan('Questa foto non si può aprire. Usa un’immagine JPG o PNG.');
+    }
+    if (id !== scanId) return bitmap.close();
+    $('scan-preview').src = URL.createObjectURL(file);
+    $('scan-preview').hidden = false;
+    try {
+      const image = prepareImage(bitmap);
+      bitmap.close();
+      scanProgress = m => {
+        if (id !== scanId) return;
+        const reading = m.status === 'recognizing text';
+        setScan(reading ? `Leggo lo scontrino… ${percent.format(m.progress)}` : 'Preparo la lettura. La prima volta può servire qualche secondo in più…');
+      };
+      scanProgress({});
+      const worker = await loadOcr();
+      if (id !== scanId) return;
+      let found = null;
+      // 4 segue le colonne, 6 legge riga per riga: il secondo giro serve solo se il primo lascia dubbi.
+      for (const mode of ['4', '6']) {
+        await worker.setParameters({ tessedit_pageseg_mode: mode });
+        const { data } = await worker.recognize(image, { rotateAuto: true });
+        if (id !== scanId) return;
+        found = mergeReceipts(found, readReceipt(data.text));
+        if (found.sure && found.date && found.description) break;
+      }
+      // Quello che hai scritto durante la lettura resta com'è.
+      const fill = (name, value) => {
+        if (value && $(name).value === before[name]) $(name).value = scanFilled[name] = value;
+      };
+      fill('amount', found.cents ? euroText(found.cents) : '');
+      fill('description', found.description);
+      fill('date', found.date);
+      if (found.description) fill('category', guessCategory(found.description, new Map(expenses.map(e => [normalize(e.description), e.category]))));
+      for (const name of ['amount', 'description', 'date']) if ($(name).value) setError(name, '');
+      const missing = [!found.cents && 'l’importo', !found.description && 'il negozio', !found.date && 'la data'].filter(Boolean);
+      setScan(missing.length === 3 ? 'Non riesco a leggere questo scontrino. Prova con più luce e lo scontrino ben disteso, oppure scrivi a mano.'
+        : `${found.cents && !found.sure ? 'Non sono sicuro dell’importo: confrontalo con la foto.' : 'Controlla i dati prima di salvare.'}`
+          + (missing.length ? ` Non ho trovato ${new Intl.ListFormat('it').format(missing)}.` : '')
+          + (found.date ? '' : ` La spesa è datata ${fullDate($('date').value)}.`));
+    } catch (error) {
+      console.error(error);
+      if (id !== scanId) return;
+      setScan('La lettura non è riuscita. Controlla la connessione e riprova, oppure scrivi a mano.');
+    } finally {
+      if (id === scanId) {
+        $('scan').disabled = false;
+        $('scan').textContent = 'Usa un’altra foto';
+      }
+    }
+  }
+
+  $('scan').addEventListener('click', () => $('scan-file').click());
+  $('scan-file').addEventListener('change', () => {
+    const [file] = $('scan-file').files;
+    $('scan-file').value = '';
+    if (file) scanReceipt(file);
+  });
+  $('form-dialog').addEventListener('close', () => { resetScan(); scanFilled = {}; });
 
   // --- Importazione da CSV ---
 
